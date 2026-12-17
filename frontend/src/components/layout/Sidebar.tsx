@@ -50,7 +50,7 @@ const NAV_ITEMS: NavItem[] = [
     href: "/memory",
     label: "Memory Intelligence",
     icon: Brain,
-    badge: "Hindsight",
+    badge: "Supabase",
     roles: ["owner", "employee"],
   },
   {
@@ -142,9 +142,7 @@ export function Sidebar({
             <span className="inline-flex h-2 w-2 shrink-0 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]" />
           </div>
           <p className="mt-1 truncate font-mono text-[10px] text-slate-400">
-            {workspace.hindsightBankId
-              ? `Bank: ${workspace.hindsightBankId.slice(0, 18)}…`
-              : "No active bank"}
+            {auth.isDemoMode ? "Demo workspace" : "Supabase memory"}
           </p>
         </div>
       </div>
@@ -183,7 +181,7 @@ export function Sidebar({
                   className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                     isActive
                       ? "bg-white/20 text-white"
-                      : item.badge === "Hindsight"
+                      : item.badge === "Supabase"
                       ? "bg-teal-500/15 text-teal-300"
                       : "bg-indigo-500/20 text-indigo-300"
                   }`}

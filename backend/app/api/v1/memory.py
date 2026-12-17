@@ -16,13 +16,13 @@ from app.schemas.memory import (
 )
 from app.services.hindsight_service import MemoryService
 
-router = APIRouter(prefix="/memory", tags=["Hindsight Memory"])
+router = APIRouter(prefix="/memory", tags=["Client memory"])
 
 
 @router.post(
     "/retain",
     response_model=MemoryRetainResponse,
-    summary="Retain a client interaction or fact in Hindsight",
+    summary="Retain a client interaction or fact in Supabase",
 )
 async def retain_memory(
     payload: MemoryRetainRequest,
@@ -45,28 +45,28 @@ async def recall_memory(
     ctx: WorkspaceContext = Depends(require_roles("owner", "employee", "client")),
     memory_service: MemoryService = Depends(get_memory_service),
 ) -> MemoryRecallResponse:
-    """Authorize client access and recall evidence-backed memories from Hindsight."""
+    """Authorize client access and recall evidence-backed memories from Supabase."""
     return await memory_service.recall(ctx, payload)
 
 
 @router.post(
     "/reflect",
     response_model=MemoryReflectResponse,
-    summary="Reflect across client interactions in Hindsight",
+    summary="Reflect across client interactions in Supabase",
 )
 async def reflect_memory(
     payload: MemoryReflectRequest,
     ctx: WorkspaceContext = Depends(require_roles("owner", "employee", "client")),
     memory_service: MemoryService = Depends(get_memory_service),
 ) -> MemoryReflectResponse:
-    """Authorize client access and synthesize cross-interaction insights via Reflect."""
+    """Authorize client access and synthesize cross-interaction insights with Groq."""
     return await memory_service.reflect(ctx, payload)
 
 
 @router.get(
     "/audit",
     response_model=list[MemoryAuditRecord],
-    summary="List Hindsight memory audit logs for the active business",
+    summary="List Supabase memory audit logs for the active business",
 )
 async def list_memory_audit(
     client_id: UUID | None = Query(default=None),

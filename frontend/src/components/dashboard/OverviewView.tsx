@@ -144,7 +144,7 @@ function LiveOverviewView() {
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-medium text-indigo-200 ring-1 ring-white/15">
                 <Brain className="h-3.5 w-3.5 text-teal-300" />
-                Hindsight Bank: {overview.hindsight_bank_id.slice(0, 16)}… ({overview.bank_status})
+                Supabase memory and Groq reflections
               </span>
               <span className="inline-flex items-center rounded-full bg-emerald-400/15 px-2.5 py-1 text-xs font-semibold text-emerald-300 ring-1 ring-emerald-400/25">
                 Role: {overview.role.toUpperCase()}
@@ -218,7 +218,7 @@ function LiveOverviewView() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-base font-semibold text-slate-900">
-                Hindsight Memory Audit Summary
+                Memory Audit Summary
               </h2>
               <p className="text-xs text-slate-500">
                 Verified operation counts returned directly from{" "}
@@ -266,21 +266,11 @@ function LiveOverviewView() {
             </div>
             <div className="rounded-xl bg-slate-50 p-3">
               <dt className="text-[10px] font-semibold uppercase text-slate-400">
-                Hindsight Bank Status
+                Memory services
               </dt>
               <dd className="mt-1 flex items-center justify-between font-mono text-slate-900">
-                <span className="truncate">{overview.hindsight_bank_id}</span>
-                <Badge
-                  variant={
-                    overview.bank_status === "ready"
-                      ? "emerald"
-                      : overview.bank_status === "failed"
-                      ? "rose"
-                      : "amber"
-                  }
-                >
-                  {overview.bank_status}
-                </Badge>
+                <span>Supabase</span>
+                <Badge variant="indigo">Groq</Badge>
               </dd>
             </div>
           </dl>

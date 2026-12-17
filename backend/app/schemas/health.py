@@ -38,5 +38,6 @@ class ReadinessResponse(BaseModel):
     status: Literal["ready", "degraded"]
     integrations: DependencyConfigStatus
     groq_model: str
-    hindsight_base_url: str
+    memory_provider: str
+    reflection_provider: str
     timestamp: datetime

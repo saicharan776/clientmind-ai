@@ -190,7 +190,7 @@ def test_verifier_matches_migration_inventory():
         assert "has_any_column_privilege" in script and "storage RLS" in script
     for kind, pattern, count in [
         ("table", r"create table if not exists public\.(\w+)", 12),
-        ("index", r"create (?:unique )?index (?:if not exists )?(\w+)", 21),
+        ("index", r"create (?:unique )?index (?:if not exists )?(\w+)", 22),
         ("function", r"create (?:or replace )?function public\.(\w+)", 12),
     ]:
         names = set(re.findall(pattern, definitions))

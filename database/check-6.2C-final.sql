@@ -1,4 +1,4 @@
--- Read only, PostgreSQL 17+. After 0008 only. Expect zero rows before test data.
+-- Read only, PostgreSQL 17+. After 0010 only. Expect zero rows before test data.
 -- An error must never be treated as pass; only zero rows on error-free completion certifies readiness.
 with expected(kind,name) as (values
   ('table', 'users'),
@@ -21,6 +21,7 @@ with expected(kind,name) as (values
   ('index', 'idx_client_assignments_client'),
   ('index', 'idx_business_invitations_email'),
   ('index', 'idx_interactions_client'),
+  ('index', 'interactions_memory_fts'),
   ('index', 'idx_documents_client'),
   ('index', 'idx_commitments_client_status'),
   ('index', 'idx_commitments_assigned'),
@@ -269,6 +270,9 @@ union all select 'owner uniqueness','one_owner_per_business' where not exists(se
 union all select 'required column',v.col from (values ('documents','file_sha256'),('businesses','bank_status')) v(tbl,col)
 where not exists(select from pg_attribute where attrelid=to_regclass('public.'||v.tbl)
  and attname=v.col and attnotnull and not attisdropped)
+union all select 'required column','interactions.memory_meta' where not exists(
+ select from information_schema.columns where table_schema='public' and table_name='interactions'
+ and column_name='memory_meta' and data_type='jsonb')
 union all select 'old signature','approve_client_document' where
  to_regprocedure('public.approve_client_document(uuid,uuid,uuid,uuid,text)') is not null
 union all select 'service RPC',v.sig from (values
@@ -302,7 +306,7 @@ where c.table_schema='public'
  when v.priv in ('SELECT','INSERT') then c.table_name<>'notifications'
  when v.priv='UPDATE' then (
    c.table_name in ('users','clients','client_assignments','interactions','documents','commitments')
-   or (c.table_name='businesses' and c.column_name='bank_status')
+   or (c.table_name='businesses' and c.column_name in ('bank_status','name','industry'))
    or (c.table_name='business_members' and c.column_name='status')
    or (c.table_name='business_invitations' and c.column_name in ('status','accepted_at'))
  ) else false end)
@@ -310,7 +314,7 @@ union all select 'service column update',c.table_name||'.'||c.column_name
 from information_schema.columns c where c.table_schema='public'
  and c.table_name in ('businesses','business_members','business_invitations','memory_audit','notifications','ai_sessions')
  and has_column_privilege('service_role',to_regclass('public.'||c.table_name),c.column_name,'UPDATE')
- is distinct from ((c.table_name='businesses' and c.column_name='bank_status')
+ is distinct from ((c.table_name='businesses' and c.column_name in ('bank_status','name','industry'))
  or (c.table_name='business_members' and c.column_name='status')
  or (c.table_name='business_invitations' and c.column_name in ('status','accepted_at')))
 order by 1,2;

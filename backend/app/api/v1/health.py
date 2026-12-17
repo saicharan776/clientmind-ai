@@ -24,13 +24,14 @@ async def readiness_check(settings: Settings = Depends(get_settings)) -> Readine
     integrations = DependencyConfigStatus(
         supabase=settings.supabase_configured,
         groq=settings.groq_configured,
-        hindsight=settings.hindsight_configured,
+        hindsight=False,
     )
-    all_ready = integrations.supabase and integrations.groq and integrations.hindsight
+    all_ready = integrations.supabase and integrations.groq
     return ReadinessResponse(
         status="ready" if all_ready else "degraded",
         integrations=integrations,
         groq_model=settings.GROQ_MODEL,
-        hindsight_base_url=settings.HINDSIGHT_BASE_URL,
+        memory_provider="supabase",
+        reflection_provider="groq",
         timestamp=datetime.now(timezone.utc),
     )

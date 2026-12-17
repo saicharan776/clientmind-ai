@@ -45,17 +45,9 @@ export function TopBar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
           </>
         ) : (
           <div className="hidden items-center gap-2 sm:flex">
-            <Badge
-              variant={
-                auth.activeWorkspace?.bank_status === "ready"
-                  ? "emerald"
-                  : auth.activeWorkspace?.bank_status === "failed"
-                  ? "rose"
-                  : "amber"
-              }
-            >
+            <Badge variant="emerald">
               <Brain className="h-3 w-3" />
-              Bank: {auth.activeWorkspace?.bank_status ?? "pending"}
+              Supabase memory
             </Badge>
             <Badge variant="indigo">
               {(auth.activeWorkspace?.role ?? "member").toUpperCase()} ·{" "}

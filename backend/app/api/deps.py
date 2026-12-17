@@ -10,8 +10,8 @@ from app.database.repository import AuthGateway, WorkspaceRepository
 from app.database.supabase_client import SupabaseAuthGateway, SupabaseWorkspaceRepository
 from app.schemas.auth import BusinessRole, WorkspaceContext
 from app.schemas.business import ClientResponse
+from app.services.supabase_memory import SupabaseMemory
 from app.services.hindsight_service import (
-    HindsightCloudGateway,
     HindsightGateway,
     MemoryService,
 )
@@ -33,18 +33,16 @@ def get_workspace_repo(
 
 def get_hindsight_gateway(
     settings: Settings = Depends(get_settings),
+    repo: WorkspaceRepository = Depends(get_workspace_repo),
 ) -> HindsightGateway:
-    """Provide the configured HindsightGateway implementation."""
-    return HindsightCloudGateway(settings)
+    """Legacy dependency name retained for API and test compatibility."""
+    return SupabaseMemory(repo, settings)
 
 
 def get_optional_hindsight_gateway(
-    settings: Settings = Depends(get_settings),
-) -> HindsightGateway | None:
-    """Provide HindsightGateway if configured, else None for unconfigured local setup."""
-    if not settings.hindsight_configured:
-        return None
-    return HindsightCloudGateway(settings)
+    gateway: HindsightGateway = Depends(get_hindsight_gateway),
+) -> HindsightGateway:
+    return gateway
 
 
 def get_memory_service(

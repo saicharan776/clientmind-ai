@@ -257,12 +257,8 @@ export function WorkspaceAdmin({ team }: { team: boolean }) {
                 {business.industry || "Industry unspecified"} · Retention{" "}
                 {business.retention_days} days
               </p>
-              <p>Hindsight bank · {business.bank_status}</p>
-              {owner && business.bank_status !== "ready" && (
-                <button onClick={() => change(current + "/retry-bank")}>
-                  Connect memory bank
-                </button>
-              )}
+              <p>Memory storage · Supabase</p>
+              <p>AI reflections · Groq</p>
             </article>
           )}
           {business && owner && (

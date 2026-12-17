@@ -470,6 +470,9 @@ class MemoryService:
         if payload.document_id:
             metadata["document_id"] = str(payload.document_id)
 
+        if persisted:
+            metadata["persisted"] = "true"
+
         context_label = (
             sanitize_untrusted_text(payload.context)
             if payload.context
@@ -525,11 +528,9 @@ class MemoryService:
                 error_message=type(exc).__name__,
             )
             logger.error("Hindsight retain failed for bank=%s", ctx.hindsight_bank_id)
-            if getattr(exc, "status", None) == 402:
-                raise HTTPException(402, "Hindsight credits exhausted. Contact the workspace owner.") from exc
             raise HTTPException(
                 status_code=status.HTTP_502_BAD_GATEWAY,
-                detail="Failed to retain memory in Hindsight",
+                detail="Unable to save the memory in Supabase",
             ) from exc
 
     async def recall(
@@ -583,11 +584,9 @@ class MemoryService:
                 error_message=type(exc).__name__,
             )
             logger.error("Hindsight recall failed for bank=%s", ctx.hindsight_bank_id)
-            if getattr(exc, "status", None) == 402:
-                raise HTTPException(402, "Hindsight credits exhausted. Contact the workspace owner.") from exc
             raise HTTPException(
                 status_code=status.HTTP_502_BAD_GATEWAY,
-                detail="Failed to recall memory from Hindsight",
+                detail="Unable to search stored records",
             ) from exc
 
     async def reflect(
@@ -652,11 +651,9 @@ class MemoryService:
                 error_message=type(exc).__name__,
             )
             logger.error("Hindsight reflect failed for bank=%s", ctx.hindsight_bank_id)
-            if getattr(exc, "status", None) == 402:
-                raise HTTPException(402, "Hindsight credits exhausted. Contact the workspace owner.") from exc
             raise HTTPException(
                 status_code=status.HTTP_502_BAD_GATEWAY,
-                detail="Failed to reflect on memories in Hindsight",
+                detail="Unable to generate a reflection with Groq",
             ) from exc
 
     async def list_client_memories(
@@ -712,7 +709,7 @@ class MemoryService:
             logger.error("Hindsight list_memories failed for bank=%s", ctx.hindsight_bank_id)
             raise HTTPException(
                 status_code=status.HTTP_502_BAD_GATEWAY,
-                detail="Failed to list client memories from Hindsight",
+                detail="Unable to load saved records",
             ) from exc
 
 

@@ -165,18 +165,6 @@ export default function Workspace({ section }: { section: string }) {
                   ))}
                 </nav>
               )}
-              {staff &&
-                !preview &&
-                activeWorkspace?.bank_status !== "ready" && (
-                  <p role="status">
-                    Memory bank is {activeWorkspace?.bank_status}.{" "}
-                    {activeWorkspace?.role === "owner" ? (
-                      <Link href="/settings">Connect in Settings</Link>
-                    ) : (
-                      "Ask the owner to connect it."
-                    )}
-                  </p>
-                )}
               {id && (
                 <ClientPanel
                   key={id + panel}
@@ -219,6 +207,26 @@ function ClientPanel({
   const [search, filter] = useState("");
   const [draft, suggest] = useState("");
   const memory = section === "Memory";
+  const [mode, setMode] = useState("recall");
+  const [listing, setListing] = useState<{ offset: number; total: number }>();
+  async function listMemories(offset = 0) {
+    lock(true);
+    fail("");
+    notify("");
+    try {
+      const data = await api<{ items: Evidence[]; total: number }>(
+        base + "/memories?limit=20&offset=" + offset,
+      );
+      show(data.items);
+      reflect("");
+      setListing({ offset, total: data.total });
+      log(await api<Audit[]>("/memory/audit?client_id=" + id + "&limit=10"));
+    } catch (e) {
+      fail((e as Error).message);
+    } finally {
+      lock(false);
+    }
+  }
   async function load(next = page) {
     const data = await api<Activity>(base + "/activity?page=" + next);
     set(data);
@@ -252,20 +260,26 @@ function ClientPanel({
         reflect(reply.answer);
         show(reply.evidence || []);
         notify(
-          reply.source === "hindsight"
-            ? "Groq used Hindsight evidence. Saved to your assistant history."
+          reply.source === "supabase"
+            ? "Groq used Supabase memory. Saved to your assistant history."
             : "Groq used workspace records. Saved to your assistant history.",
         );
       } else if (path.startsWith("/memory/")) {
         reflect(result.answer || "");
-        show(result.results || result.supporting_memories || []);
+        const matches = result.results || result.supporting_memories || [];
+        show(matches);
+        notify(
+          matches.length
+            ? "Retrieved " + matches.length + " source records."
+            : "No saved evidence found.",
+        );
         log(await api<Audit[]>("/memory/audit?client_id=" + id + "&limit=10"));
       } else {
         form?.reset();
         suggest("");
         notify(
           result.hindsight_status === "failed"
-            ? "Saved. Memory delivery failed. Retry in Interactions."
+            ? "Saved in Supabase. Memory metadata could not be updated."
             : "Saved",
         );
         await load(0);
@@ -289,6 +303,8 @@ function ClientPanel({
     if (memory) {
       const mode = body.mode;
       delete body.mode;
+      setListing(undefined);
+      if (!body.category) delete body.category;
       reflect("");
       show([]);
       if (mode === "Ask Groq about saved records") {
@@ -431,9 +447,13 @@ function ClientPanel({
               )}
               {(memory || section === "Assistant") && (
                 <>
-                  <select aria-label="Mode" name="mode">
+                  <select
+                    aria-label="Mode"
+                    name="mode"
+                    onChange={(e) => setMode(e.target.value)}
+                  >
                     {(memory
-                      ? ["Ask Groq about saved records", "recall", "reflect"]
+                      ? ["recall", "reflect", "Ask Groq about saved records"]
                       : [
                           "Answer",
                           "Email",
@@ -444,9 +464,39 @@ function ClientPanel({
                           "Meeting brief",
                         ]
                     ).map((m) => (
-                      <option key={m}>{m}</option>
+                      <option key={m} value={m}>
+                        {m === "recall"
+                          ? "Recall · search Supabase"
+                          : m === "reflect"
+                            ? "Reflect · synthesize with Groq"
+                            : m}
+                      </option>
                     ))}
                   </select>
+                  {memory && mode !== "Ask Groq about saved records" && (
+                    <label>
+                      Category
+                      <select name="category">
+                        <option value="">All categories</option>
+                        {[
+                          "identity",
+                          "company",
+                          "budget",
+                          "preference",
+                          "requirement",
+                          "feedback",
+                          "complaint",
+                          "decision",
+                          "commitment",
+                          "communication",
+                          "opportunity",
+                          "general",
+                        ].map((c) => (
+                          <option key={c}>{c}</option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
                   <textarea
                     aria-label="Question"
                     name="query"
@@ -455,8 +505,9 @@ function ClientPanel({
                     placeholder="How have their preferences changed since our first meeting?"
                   />
                   <small>
-                    Review drafts before use. Queries and client evidence are
-                    processed by the configured AI providers. No email is sent.{" "}
+                    Recall searches stored records. Reflection and assistant
+                    requests send the question and selected evidence to Groq.
+                    Review drafts before use.{" "}
                     {section === "Assistant" &&
                       "Follow-ups use your last five exchanges with this client."}
                   </small>
@@ -545,10 +596,7 @@ function ClientPanel({
                   <div key={i}>
                     <h2>{m.query}</h2>
                     {m.source === "workspace_only" && (
-                      <small>
-                        Hindsight unavailable. Using recent workspace records
-                        only.
-                      </small>
+                      <small>Using recent workspace records only.</small>
                     )}
                     <p>{m.answer}</p>
                     <details>
@@ -562,25 +610,30 @@ function ClientPanel({
           {memory && staff && (
             <article>
               <h2>Memory evidence</h2>
-              <p>
-                Recall and reflect need Hindsight credits. If unavailable,
-                search saved interactions below or ask Groq about recent
-                records.
-              </p>
-              <button
-                type="button"
-                onClick={() =>
-                  api<{ items: Evidence[] }>(base + "/memories")
-                    .then((r) => {
-                      show(r.items);
-                      reflect("");
-                      fail("");
-                    })
-                    .catch((e) => fail(e.message))
-                }
-              >
-                List retained memories
+              <button type="button" onClick={() => listMemories()}>
+                List saved memories
               </button>
+              {listing && (
+                <div className="flex flex-wrap items-center gap-3">
+                  <span>{listing.total} saved records</span>
+                  {listing.offset > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => listMemories(listing.offset - 20)}
+                    >
+                      Previous records
+                    </button>
+                  )}
+                  {listing.offset + 20 < listing.total && (
+                    <button
+                      type="button"
+                      onClick={() => listMemories(listing.offset + 20)}
+                    >
+                      Next records
+                    </button>
+                  )}
+                </div>
+              )}
               <p>{answer}</p>
               <EvidenceList items={facts} />
               {!facts.length && <p>No retrieved facts.</p>}
@@ -669,12 +722,12 @@ function ClientPanel({
                   <article key={n.id}>
                     <small>
                       {date(n.occurred_at)} · {n.channel}{" "}
-                      {staff && n.hindsight_status}
+                      {staff && "· Saved in Supabase"}
                     </small>
                     <p>{n.content}</p>
                     {staff && n.hindsight_status === "failed" && (
                       <button onClick={() => save(base + "/retry/" + n.id, {})}>
-                        Retry memory delivery
+                        Refresh memory metadata
                       </button>
                     )}
                   </article>

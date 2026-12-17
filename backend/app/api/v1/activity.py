@@ -451,7 +451,7 @@ async def ask(data: Question, s=Depends(Scope), gateway=Depends(get_optional_hin
                 s.ctx, MemoryRecallRequest(client_id=s.client.id, query=retrieval))
             evidence = [r.model_dump(mode="json", include={"text", "occurred_at", "interaction_id", "document_id", "id"})
                         for r in recalled.results[:12]]
-            source = "hindsight"
+            source = "supabase"
         except HTTPException as exc:
             if exc.status_code not in (402, 502, 503):
                 raise
@@ -462,7 +462,7 @@ async def ask(data: Question, s=Depends(Scope), gateway=Depends(get_optional_hin
         rows = s.query("interactions").order("occurred_at", desc=True).limit(12).execute().data
         evidence = [dict(text=row["content"][:1200], id=row["id"], interaction_id=row["id"],
                          occurred_at=row.get("occurred_at")) for row in rows]
-        if source == "hindsight":
+        if source == "supabase":
             source = "workspace"
     tasks = s.query("commitments").order("created_at", desc=True).limit(25).execute().data
     evidence.extend(dict(text=t["title"] + " — " + t["status"], id=t["id"], due_date=t["due_date"]) for t in tasks)
