@@ -62,3 +62,26 @@ body:has(dialog[open]) { overflow: hidden; }
     scroll-behavior: auto !important;
   }
 }
+
+/* Authenticated client activity and administration. */
+.live-workspace {
+  @apply mx-auto max-w-4xl space-y-5 text-sm text-slate-700;
+  overflow-wrap: anywhere;
+  h1 { @apply text-2xl font-bold tracking-tight text-slate-950; }
+  h2 { @apply text-base font-semibold text-slate-900; }
+  small { @apply block text-xs font-medium text-slate-500; }
+  fieldset { @apply min-w-0 space-y-4; }
+  article, form { @apply space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm; }
+  article form { @apply border-0 p-0 shadow-none; }
+  label { @apply block text-sm font-medium text-slate-700; }
+  input:not([type=checkbox]), textarea, select {
+    @apply mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-normal text-slate-900;
+  }
+  textarea { @apply min-h-28; }
+  input[type=checkbox] { @apply mr-1 accent-indigo-600; }
+  button { @apply rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50; }
+  a, summary { @apply cursor-pointer font-semibold text-indigo-700 hover:underline; }
+  p { white-space: pre-wrap; }
+  [role=alert] { @apply rounded-xl border border-rose-200 bg-rose-50 p-3 text-rose-800; }
+  [role=status] { @apply rounded-xl bg-indigo-50 p-3 text-indigo-900; }
+}

@@ -228,3 +228,20 @@ def set_member_state(
     if not rows:
         raise HTTPException(404, "No editable membership found")
     return {"status": state}
+
+@router.patch("/current", response_model=BusinessResponse)
+def update_workspace(
+    payload: CreateBusinessRequest,
+    ctx: WorkspaceContext = Depends(require_roles("owner")),
+    repo: WorkspaceRepository = Depends(get_workspace_repo),
+):
+    """Edit only the active workspace's display fields, never its identity or bank."""
+    name = payload.name.strip()
+    if len(name) < 2:
+        raise HTTPException(422, "Enter a business name with at least two characters.")
+    changes = {"name": name, "industry": (payload.industry or "").strip() or None}
+    rows = (repo._db.table("businesses").update(changes)
+            .eq("id", str(ctx.business_id)).execute().data)
+    if not rows:
+        raise HTTPException(404, "Workspace not found")
+    return rows[0]

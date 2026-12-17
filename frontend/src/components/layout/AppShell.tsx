@@ -156,10 +156,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   }
 
   const limited =
-    activeRole === "client" &&
+    (auth.isDemoMode ? activeRole : auth.activeWorkspace?.role) === "client" &&
     ![
-      "/",
-      "/clients",
+      ...(auth.isDemoMode ? ["/", "/clients"] : []),
       "/portal",
       "/interactions",
       "/commitments",

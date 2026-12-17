@@ -525,6 +525,8 @@ class MemoryService:
                 error_message=type(exc).__name__,
             )
             logger.error("Hindsight retain failed for bank=%s", ctx.hindsight_bank_id)
+            if getattr(exc, "status", None) == 402:
+                raise HTTPException(402, "Hindsight credits exhausted. Contact the workspace owner.") from exc
             raise HTTPException(
                 status_code=status.HTTP_502_BAD_GATEWAY,
                 detail="Failed to retain memory in Hindsight",
@@ -581,6 +583,8 @@ class MemoryService:
                 error_message=type(exc).__name__,
             )
             logger.error("Hindsight recall failed for bank=%s", ctx.hindsight_bank_id)
+            if getattr(exc, "status", None) == 402:
+                raise HTTPException(402, "Hindsight credits exhausted. Contact the workspace owner.") from exc
             raise HTTPException(
                 status_code=status.HTTP_502_BAD_GATEWAY,
                 detail="Failed to recall memory from Hindsight",
@@ -648,6 +652,8 @@ class MemoryService:
                 error_message=type(exc).__name__,
             )
             logger.error("Hindsight reflect failed for bank=%s", ctx.hindsight_bank_id)
+            if getattr(exc, "status", None) == 402:
+                raise HTTPException(402, "Hindsight credits exhausted. Contact the workspace owner.") from exc
             raise HTTPException(
                 status_code=status.HTTP_502_BAD_GATEWAY,
                 detail="Failed to reflect on memories in Hindsight",

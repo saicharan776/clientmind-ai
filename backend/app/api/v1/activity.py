@@ -432,8 +432,8 @@ class Question(BaseModel):
 async def ask(data: Question, s=Depends(Scope), gateway=Depends(get_optional_hindsight_gateway),
               settings=Depends(get_settings)):
     s.staff()
-    if not gateway or not settings.groq_configured:
-        raise HTTPException(503, "Configure Groq and Hindsight to use the assistant")
+    if not settings.groq_configured:
+        raise HTTPException(503, "Configure Groq to use the assistant")
     prior = (s.query("ai_sessions").eq("user_id", s.user)
              .order("created_at", desc=True).limit(5).execute().data)
     history = [{"question": m["query"][:600], "answer": m["answer"][:1200]}
@@ -443,10 +443,27 @@ async def ask(data: Question, s=Depends(Scope), gateway=Depends(get_optional_hin
     retrieval = data.query
     if history:
         retrieval += "\nPrevious topic: " + history[-1]["question"][:175]
-    recalled = await MemoryService(repo=s.repo, gateway=gateway).recall(
-        s.ctx, MemoryRecallRequest(client_id=s.client.id, query=retrieval))
-    evidence = [r.model_dump(include={"text", "occurred_at", "interaction_id", "document_id", "id"})
-                for r in recalled.results[:12]]
+    evidence = []
+    source = "workspace"
+    if gateway:
+        try:
+            recalled = await MemoryService(repo=s.repo, gateway=gateway).recall(
+                s.ctx, MemoryRecallRequest(client_id=s.client.id, query=retrieval))
+            evidence = [r.model_dump(mode="json", include={"text", "occurred_at", "interaction_id", "document_id", "id"})
+                        for r in recalled.results[:12]]
+            source = "hindsight"
+        except HTTPException as exc:
+            if exc.status_code not in (402, 502, 503):
+                raise
+            source = "workspace_only"
+    if not evidence:
+        # The authenticated staff scope enforces membership and client assignment.
+        # Document text enters this timeline only after staff verification.
+        rows = s.query("interactions").order("occurred_at", desc=True).limit(12).execute().data
+        evidence = [dict(text=row["content"][:1200], id=row["id"], interaction_id=row["id"],
+                         occurred_at=row.get("occurred_at")) for row in rows]
+        if source == "hindsight":
+            source = "workspace"
     tasks = s.query("commitments").order("created_at", desc=True).limit(25).execute().data
     evidence.extend(dict(text=t["title"] + " — " + t["status"], id=t["id"], due_date=t["due_date"]) for t in tasks)
     answer = "No supporting history found."
@@ -460,4 +477,4 @@ async def ask(data: Question, s=Depends(Scope), gateway=Depends(get_optional_hin
         except Exception:
             raise HTTPException(502, "Generation failed. Please retry.") from None
     return s.insert("ai_sessions", user_id=s.user, title=data.mode,
-                    messages=[dict(query=data.query, answer=answer, evidence=evidence)])
+                    messages=[dict(query=data.query, answer=answer, evidence=evidence, source=source)])

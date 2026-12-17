@@ -99,7 +99,10 @@ export function Sidebar({
 
   const items = NAV_ITEMS.filter((item) => {
     if (!auth.isDemoMode) {
-      return item.href === "/" || item.href === "/clients";
+      const role = auth.activeWorkspace?.role;
+      if (!role) return false;
+      if (item.href === "/team") return role === "owner";
+      return item.roles.includes(role);
     }
     return item.roles.includes(activeRole);
   });
@@ -189,7 +192,7 @@ export function Sidebar({
                 </span>
               ) : null}
 
-              {item.href === "/commitments" && awaitingApprovalCount > 0 ? (
+              {auth.isDemoMode && item.href === "/commitments" && awaitingApprovalCount > 0 ? (
                 <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-semibold text-amber-300">
                   {awaitingApprovalCount}
                 </span>
