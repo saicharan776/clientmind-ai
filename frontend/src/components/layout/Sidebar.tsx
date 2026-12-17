@@ -116,7 +116,7 @@ export function Sidebar({
               ClientMind AI
             </span>
             <span className="text-[11px] font-medium text-indigo-300/90">
-              Hindsight Memory SaaS
+              Client management
             </span>
           </div>
         </Link>

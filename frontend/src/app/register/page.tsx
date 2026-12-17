@@ -85,7 +85,7 @@ export default function RegisterPage() {
       </div>
       <h1 className="mt-2 text-xl font-bold text-slate-900">Create Business Workspace</h1>
       <p className="mt-1 text-xs text-slate-500">
-        Provisions an isolated business workspace and dedicated Hindsight memory bank.
+        Create a private workspace for your business and manage its clients as the owner.
       </p>
 
       {error ? (

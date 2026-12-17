@@ -69,14 +69,13 @@ function LoginFormContent() {
         <div>
           <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-teal-300">
             <Brain className="h-3.5 w-3.5" />
-            Hindsight Memory Platform
+            ClientMind AI
           </span>
           <h1 className="mt-4 text-2xl font-bold tracking-tight">
-            Client intelligence that remembers every promise and preference.
+            Your client directory and workspace dashboard.
           </h1>
           <p className="mt-3 text-sm text-indigo-100/80">
-            Multi-tenant workspace isolation, chronological preference evolution, and
-            evidence-backed AI insights.
+            Find clients, review their profiles, and keep contact details up to date.
           </p>
         </div>
 

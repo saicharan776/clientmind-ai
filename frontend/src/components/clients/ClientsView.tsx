@@ -70,6 +70,9 @@ function LiveClientsView() {
       typeof window !== "undefined" &&
       new URLSearchParams(window.location.search).get("new") === "1"
     ) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("new");
+      window.history.replaceState(null, "", url.pathname + url.search + url.hash);
       setCreateOpen(true);
     }
   }, [role]);
@@ -189,6 +192,7 @@ function LiveClientsView() {
               type="button"
               onClick={() => setViewMode("grid")}
               aria-label="Grid view"
+              aria-pressed={viewMode === "grid"}
               className={`rounded-lg p-1.5 ${
                 viewMode === "grid" ? "bg-indigo-600 text-white" : "text-slate-500"
               }`}
@@ -199,6 +203,7 @@ function LiveClientsView() {
               type="button"
               onClick={() => setViewMode("table")}
               aria-label="Table view"
+              aria-pressed={viewMode === "table"}
               className={`rounded-lg p-1.5 ${
                 viewMode === "table" ? "bg-indigo-600 text-white" : "text-slate-500"
               }`}
@@ -239,7 +244,7 @@ function LiveClientsView() {
           </p>
           <p className="mt-1 text-xs text-slate-500">
             {clients.length === 0
-              ? "Add your first client to begin tracking interactions and memory."
+              ? "Select Add Client to create your first client profile."
               : "Try clearing your search or status filter."}
           </p>
         </div>
@@ -385,12 +390,13 @@ function LiveClientsView() {
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-semibold text-slate-700">
+              <label htmlFor="client-name" className="block text-xs font-semibold text-slate-700">
                 Client Name *
               </label>
               <input
                 required
                 maxLength={150}
+                id="client-name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Rohan Verma"
@@ -398,11 +404,12 @@ function LiveClientsView() {
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700">
+              <label htmlFor="client-companyName" className="block text-xs font-semibold text-slate-700">
                 Company Name
               </label>
               <input
                 maxLength={150}
+                id="client-companyName"
                 value={companyName}
                 onChange={(e) => setCompanyName(e.target.value)}
                 placeholder="Verma Labs"
@@ -410,9 +417,10 @@ function LiveClientsView() {
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700">Email</label>
+              <label htmlFor="client-email" className="block text-xs font-semibold text-slate-700">Email</label>
               <input
                 type="email"
+                id="client-email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="rohan@vermalabs.io"
@@ -420,9 +428,10 @@ function LiveClientsView() {
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700">Phone</label>
+              <label htmlFor="client-phone" className="block text-xs font-semibold text-slate-700">Phone</label>
               <input
                 maxLength={40}
+                id="client-phone"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="+91 98111 22334"
@@ -430,9 +439,10 @@ function LiveClientsView() {
               />
             </div>
             <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-slate-700">Industry</label>
+              <label htmlFor="client-industry" className="block text-xs font-semibold text-slate-700">Industry</label>
               <input
                 maxLength={100}
+                id="client-industry"
                 value={industry}
                 onChange={(e) => setIndustry(e.target.value)}
                 placeholder="SaaS / FinTech"
@@ -441,12 +451,13 @@ function LiveClientsView() {
             </div>
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-700">
+            <label htmlFor="client-notes" className="block text-xs font-semibold text-slate-700">
               Internal Team Notes
             </label>
             <textarea
               rows={3}
               maxLength={4000}
+              id="client-notes"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Context visible only to authorized staff..."
