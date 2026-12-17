@@ -94,6 +94,7 @@ class MemoryRetainResponse(BaseModel):
     success: bool
     bank_id: str
     client_id: UUID
+    indexed: bool = False
     items_count: int
     operation_id: str | None = None
     tags: list[str]
@@ -107,6 +108,7 @@ class MemoryRecallResponse(BaseModel):
     bank_id: str
     client_id: UUID
     query: str
+    semantic_hits: int = 0
     results: list[MemoryEvidenceItem]
     audit_id: UUID
 

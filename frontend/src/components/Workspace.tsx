@@ -466,7 +466,7 @@ function ClientPanel({
                     ).map((m) => (
                       <option key={m} value={m}>
                         {m === "recall"
-                          ? "Recall · search Supabase"
+                          ? "Recall · search client memory"
                           : m === "reflect"
                             ? "Reflect · synthesize with Groq"
                             : m}

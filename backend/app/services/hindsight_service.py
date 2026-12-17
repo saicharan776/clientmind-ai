@@ -505,6 +505,7 @@ class MemoryService:
                 request_summary=f"Retained {payload.category} ({payload.source_type})",
             )
             return MemoryRetainResponse(
+                indexed=getattr(res, "indexed", False),
                 success=success,
                 bank_id=ctx.hindsight_bank_id,
                 client_id=client.id,
@@ -564,6 +565,7 @@ class MemoryService:
                 request_summary=f"Recall ({len(evidence)} hits)",
             )
             return MemoryRecallResponse(
+                semantic_hits=getattr(res, "semantic_hits", 0),
                 bank_id=ctx.hindsight_bank_id,
                 client_id=client.id,
                 query=cleaned_query,

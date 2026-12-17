@@ -1,4 +1,6 @@
 """Supabase interactions are the source of truth, including legacy unsynced rows."""
+import asyncio
+import logging
 import json
 import re
 from types import SimpleNamespace
@@ -8,7 +10,7 @@ from fastapi import HTTPException
 from groq import AsyncGroq
 from starlette.concurrency import run_in_threadpool
 
-from app.services.hindsight_service import HindsightGateway
+from app.services.hindsight_service import HindsightGateway, HindsightCloudGateway
 
 STOP = set("is it do to in of on at by as an or be what when why how where which does did the this that their they with and was for from have has about are our client tell show please would could should".split())
 CATEGORIES = {"identity","company","budget","preference","requirement","feedback","complaint",
@@ -46,9 +48,18 @@ class SupabaseMemory(HindsightGateway):
     def __init__(self, repo, settings):
         self.repo = repo
         self.settings = settings
+        self.cloud = HindsightCloudGateway(settings) if getattr(settings, "hindsight_configured", False) else None
+
+    async def _cloud_call(self, action, **params):
+        try:
+            return await asyncio.wait_for(getattr(self.cloud, action)(**params), timeout=18)
+        except Exception as exc:
+            logging.getLogger(__name__).warning("Hindsight %s unavailable (%s)", action, type(exc).__name__)
+            return None
 
     async def ensure_bank(self, bank_id, business_name, industry=None):
-        # No external bank to create. Existing workspace identifiers remain stable.
+        if self.cloud:
+            await self._cloud_call("ensure_bank", bank_id=bank_id, business_name=business_name, industry=industry)
         return {"bank_id": bank_id, "success": True}
 
     @staticmethod
@@ -80,7 +91,16 @@ class SupabaseMemory(HindsightGateway):
         rows = (await run_in_threadpool(query.execute)).data
         if not rows:
             raise HTTPException(409, "Memory was not saved")
-        return SimpleNamespace(success=True, items_count=1, operation_id=rows[0]["id"])
+        key = str(rows[0]["id"])
+        indexed = False
+        if self.cloud:
+            result = await self._cloud_call(
+                "retain", bank_id=bank_id, content=content, tags=tags,
+                metadata={"interaction_id": key}, timestamp=timestamp,
+                context=context, document_id=document_id or "interaction-" + key,
+            )
+            indexed = bool(getattr(result, "success", False))
+        return SimpleNamespace(success=True, items_count=1, operation_id=key, indexed=indexed)
 
     def _query(self, bank_id, tags, count=None):
         scope = self.scope(bank_id, tags)
@@ -113,9 +133,28 @@ class SupabaseMemory(HindsightGateway):
         limit = {"low": 5, "mid": 12, "high": 25}[budget]
         rows = (await run_in_threadpool(q.limit(limit * 4).execute)).data
 
+        # Only use remote IDs as candidates. Recheck visibility on the current rows.
+        rank = {}
+        if self.cloud and terms and "portal_visible:true" not in tags:
+            remote = await self._cloud_call("recall", bank_id=bank_id, query=query,
+                                            tags=tags, budget=budget, max_tokens=max_tokens)
+            for item in getattr(remote, "results", None) or []:
+                try:
+                    key = str(UUID((item.metadata or {})["interaction_id"]))
+                except (ValueError, KeyError, TypeError, AttributeError):
+                    continue
+                rank.setdefault(key, len(rank))
+                if len(rank) >= limit:
+                    break
+            # Keep single keyword searches exact. Allow paraphrases in questions.
+            if rank and len(terms) > 1:
+                scoped = self._query(bank_id, tags).in_("id", list(rank))
+                extra = (await run_in_threadpool(scoped.execute)).data
+                rows = list({r["id"]: r for r in rows + extra}.values())
+
         def relevance(row):
             text = row["content"].casefold()
-            return sum(t in text for t in terms)
+            return (sum(t in text for t in terms), -rank.get(row["id"], limit))
         rows.sort(key=relevance, reverse=True)
         results = []
         remaining = max_tokens * 3
@@ -126,7 +165,7 @@ class SupabaseMemory(HindsightGateway):
             item.text = excerpt(item.text, terms, min(remaining, 1800))
             remaining -= len(item.text)
             results.append(item)
-        return SimpleNamespace(results=results)
+        return SimpleNamespace(results=results, semantic_hits=sum(f.id in rank for f in results))
 
     async def reflect(self, bank_id, query, tags, budget="mid", max_tokens=None, context=None):
         facts = (await self.recall(bank_id, query, tags, budget, 4096)).results

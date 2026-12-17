@@ -59,3 +59,33 @@ def test_legacy_and_shared_notes_keep_source_but_not_internal_metadata():
 def test_search_terms_are_bounded_and_do_not_include_query_operators():
     assert keywords("What is Friday & Friday | (blue)?") == ["friday", "blue"]
     assert len(keywords(" ".join("key"+str(i) for i in range(50)))) == 24
+
+
+def test_semantic_ids_are_scoped_and_portal_never_queries_cloud():
+    from unittest.mock import AsyncMock
+    org, client, key = [str(uuid4()) for _ in range(3)]
+    provider, table = gateway([])
+    table.in_.return_value = table
+    provider.cloud = AsyncMock()
+    provider.cloud.recall.return_value = SimpleNamespace(results=[
+        SimpleNamespace(metadata={"interaction_id": key}, text="untrusted summary")])
+    tags = ["client:" + client]
+    result = asyncio.run(provider.recall("biz_" + org, "design choice", tags))
+    assert result.results == []
+    table.in_.assert_called_once_with("id", [key])
+    table.match.assert_called_with({"business_id": org, "client_id": client})
+    asyncio.run(provider.recall("biz_" + org, "design choice", tags + ["portal_visible:true"]))
+    assert provider.cloud.recall.await_count == 1
+
+
+def test_index_failure_preserves_the_saved_note():
+    from unittest.mock import AsyncMock
+    org, client, key = [str(uuid4()) for _ in range(3)]
+    provider, table = gateway([{"id": key}])
+    provider.cloud = AsyncMock()
+    provider.cloud.retain.side_effect = TimeoutError()
+    data = dict(business_id=org, client_id=client, persisted="true",
+                interaction_id=key, category="decision")
+    result = asyncio.run(provider.retain("biz_" + org, "Test", ["client:" + client], data))
+    assert result.success and not result.indexed and result.operation_id == key
+    assert provider.cloud.retain.call_args.kwargs["metadata"] == {"interaction_id": key}

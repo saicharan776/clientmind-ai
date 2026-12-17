@@ -2,6 +2,21 @@
 
 Multi-tenant AI-powered client relationship and business intelligence platform powered by **Hindsight Cloud** long-term memory, **Groq**, **FastAPI**, **Supabase**, and **Next.js**.
 
+## Reproduce the live memory demo
+
+Open https://clientmind-ai.vercel.app and use an isolated workspace with synthetic records.
+Save a shared March preference for yellow packaging, then a private April correction to purple.
+Ask staff which packaging color is current. Check the dated sources and repeat as the linked
+portal client. Only the shared March record should appear there.
+
+Supabase stores the originals. Set HINDSIGHT_API_KEY on the API server to index new records
+in Hindsight Cloud. Check indexed on POST /api/v1/memory/retain and semantic_hits on
+POST /api/v1/memory/recall. Staff queries use strict client tags, then recheck returned IDs
+against the database. Multi-term questions can include additional semantic matches.
+Portal requests use shared database rows only. Groq writes reflections from retrieved evidence.
+Older rows and failed index writes remain searchable by text. There is no automatic backfill.
+Readiness reports configuration, not a successful call to the cloud.
+
 ## Monorepo Structure
 
 ```text
