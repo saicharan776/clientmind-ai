@@ -241,12 +241,22 @@ function ClientPanel({
     notify("");
     try {
       const result = await api<{
+        messages?: Reply[];
         hindsight_status?: string;
         answer?: string;
         results?: Evidence[];
         supporting_memories?: Evidence[];
       }>(path, request(body, method));
-      if (path.startsWith("/memory/")) {
+      if (memory && result.messages?.length) {
+        const reply = result.messages[0];
+        reflect(reply.answer);
+        show(reply.evidence || []);
+        notify(
+          reply.source === "hindsight"
+            ? "Groq used Hindsight evidence. Saved to your assistant history."
+            : "Groq used workspace records. Saved to your assistant history.",
+        );
+      } else if (path.startsWith("/memory/")) {
         reflect(result.answer || "");
         show(result.results || result.supporting_memories || []);
         log(await api<Audit[]>("/memory/audit?client_id=" + id + "&limit=10"));
@@ -279,6 +289,11 @@ function ClientPanel({
     if (memory) {
       const mode = body.mode;
       delete body.mode;
+      reflect("");
+      show([]);
+      if (mode === "Ask Groq about saved records") {
+        return save(base + "/ask", { query: body.query, mode: "Answer" });
+      }
       return save("/memory/" + mode, { ...body, client_id: id });
     }
     return save(
@@ -418,7 +433,7 @@ function ClientPanel({
                 <>
                   <select aria-label="Mode" name="mode">
                     {(memory
-                      ? ["recall", "reflect"]
+                      ? ["Ask Groq about saved records", "recall", "reflect"]
                       : [
                           "Answer",
                           "Email",
@@ -547,6 +562,11 @@ function ClientPanel({
           {memory && staff && (
             <article>
               <h2>Memory evidence</h2>
+              <p>
+                Recall and reflect need Hindsight credits. If unavailable,
+                search saved interactions below or ask Groq about recent
+                records.
+              </p>
               <button
                 type="button"
                 onClick={() =>

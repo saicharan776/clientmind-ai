@@ -1,6 +1,7 @@
 from typing import Literal
 from uuid import UUID
 
+from postgrest.exceptions import APIError
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.api.deps import (
@@ -240,8 +241,13 @@ def update_workspace(
     if len(name) < 2:
         raise HTTPException(422, "Enter a business name with at least two characters.")
     changes = {"name": name, "industry": (payload.industry or "").strip() or None}
-    rows = (repo._db.table("businesses").update(changes)
-            .eq("id", str(ctx.business_id)).execute().data)
+    try:
+        rows = (repo._db.table("businesses").update(changes)
+                .eq("id", str(ctx.business_id)).execute().data)
+    except APIError as exc:
+        if exc.code == "42501":
+            raise HTTPException(503, "Workspace edits need database configuration.") from None
+        raise HTTPException(502, "Unable to update workspace details.") from None
     if not rows:
         raise HTTPException(404, "Workspace not found")
     return rows[0]
