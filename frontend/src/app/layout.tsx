@@ -5,9 +5,9 @@ import { ClientMindProvider } from "@/hooks/useClientMindStore";
 import { AppShell } from "@/components/layout/AppShell";
 
 export const metadata: Metadata = {
-  title: "ClientMind AI — Intelligent Client Relationship & Hindsight Memory Platform",
+  title: "ClientMind AI — Client Management",
   description:
-    "Multi-tenant AI client intelligence powered by Hindsight long-term memory.",
+    "Manage client profiles and contact details in your business workspace.",
 };
 
 export default function RootLayout({
