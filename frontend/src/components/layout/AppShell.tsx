@@ -1,0 +1,204 @@
+"use client";
+
+import Link from "next/link";
+import { ReactNode, useEffect, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { AlertCircle, Building2, LogOut, RefreshCw } from "lucide-react";
+import { useAuthSession } from "@/hooks/useAuthSession";
+import { useClientMind } from "@/hooks/useClientMindStore";
+import { DemoScopeGate } from "@/components/layout/DemoScopeGate";
+import { PortalView } from "@/components/portal/PortalView";
+import { Sidebar } from "./Sidebar";
+import { TopBar } from "./TopBar";
+import { ToastStack } from "@/components/ui/ToastStack";
+
+const PUBLIC_ROUTES = new Set([
+  "/login",
+  "/register",
+  "/forgot-password",
+  "/accept-invite",
+]);
+
+export function AppShell({ children }: { children: ReactNode }) {
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const auth = useAuthSession();
+  const { activeRole } = useClientMind();
+  const pathname = usePathname();
+  const router = useRouter();
+
+  const isPublicRoute = PUBLIC_ROUTES.has(pathname);
+
+  useEffect(() => {
+    if (
+      !auth.isDemoMode &&
+      !isPublicRoute &&
+      auth.status === "unauthenticated"
+    ) {
+      const nextTarget =
+        typeof window !== "undefined"
+          ? `${window.location.pathname}${window.location.search}`
+          : pathname;
+      router.replace(`/login?next=${encodeURIComponent(nextTarget)}`);
+    }
+  }, [auth.isDemoMode, auth.status, isPublicRoute, pathname, router]);
+
+  if (!auth.isDemoMode && isPublicRoute) {
+    return (
+      <div className="min-h-screen bg-[#F6F7FC] text-slate-900">
+        <main id="main-content" className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+          {children}
+        </main>
+        <ToastStack />
+      </div>
+    );
+  }
+
+  if (!auth.isDemoMode && auth.status === "loading") {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#F6F7FC] text-slate-700">
+        <div role="status" className="rounded-2xl border border-slate-200 bg-white px-6 py-5 text-sm font-medium shadow-xs">
+          Verifying workspace session...
+        </div>
+        <ToastStack />
+      </div>
+    );
+  }
+
+  if (!auth.isDemoMode && auth.status === "unauthenticated") {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#F6F7FC] text-slate-700">
+        <div className="rounded-2xl border border-slate-200 bg-white px-6 py-5 text-center text-sm shadow-xs">
+          <p className="font-medium">Authentication required.</p>
+          <Link
+            href="/login"
+            className="mt-3 inline-block rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white"
+          >
+            Go to Sign in
+          </Link>
+        </div>
+        <ToastStack />
+      </div>
+    );
+  }
+
+  if (!auth.isDemoMode && auth.status === "error") {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#F6F7FC] px-4 text-slate-800">
+        <div
+          role="alert"
+          className="max-w-md rounded-2xl border border-rose-200 bg-white p-6 text-center shadow-sm"
+        >
+          <AlertCircle className="mx-auto h-8 w-8 text-rose-600" />
+          <h1 className="mt-3 text-base font-semibold text-slate-900">
+            Unable to Verify Workspace Session
+          </h1>
+          <p className="mt-1.5 text-xs text-slate-600">
+            {auth.error ?? "Backend session bootstrap failed."}
+          </p>
+          <div className="mt-5 flex justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => void auth.refreshAuthSession()}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              Retry
+            </button>
+            <Link
+              href="/login"
+              className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700"
+            >
+              Sign in
+            </Link>
+          </div>
+        </div>
+        <ToastStack />
+      </div>
+    );
+  }
+
+  if (!auth.isDemoMode && auth.status === "authenticated" && !auth.activeWorkspace) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#F6F7FC] px-4 text-slate-800">
+        <div className="max-w-md rounded-2xl border border-slate-200 bg-white p-7 text-center shadow-sm">
+          <Building2 className="mx-auto h-8 w-8 text-indigo-600" />
+          <h1 className="mt-3 text-lg font-bold text-slate-900">No Active Workspace</h1>
+          <p className="mt-1.5 text-xs text-slate-600">
+            Signed in as <strong>{auth.user?.email}</strong>, but no active business
+            membership is linked yet.
+          </p>
+          <div className="mt-5 flex flex-wrap justify-center gap-2.5">
+            <Link
+              href="/accept-invite"
+              className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white"
+            >
+              Accept Invitation
+            </Link>
+            <Link
+              href="/register"
+              className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700"
+            >
+              Create Workspace
+            </Link>
+            <button
+              type="button"
+              onClick={() => void auth.signOut().then(() => router.push("/login"))}
+              className="inline-flex items-center gap-1 rounded-xl border border-rose-200 px-4 py-2 text-xs font-semibold text-rose-700"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              Sign out
+            </button>
+          </div>
+        </div>
+        <ToastStack />
+      </div>
+    );
+  }
+
+  const limited =
+    activeRole === "client" &&
+    ![
+      "/",
+      "/clients",
+      "/portal",
+      "/interactions",
+      "/commitments",
+      "/login",
+      "/forgot-password",
+      "/accept-invite",
+    ].includes(pathname);
+
+  return (
+    <div className="flex min-h-screen bg-[#F6F7FC] text-slate-900">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-xl focus:bg-indigo-600 focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-white"
+      >
+        Skip to main content
+      </a>
+      <Sidebar mobileOpen={mobileOpen} onCloseMobile={() => setMobileOpen(false)} />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <TopBar onOpenMobileNav={() => setMobileOpen(true)} />
+        <main id="main-content" tabIndex={-1} className="flex-1 overflow-y-auto focus:outline-none">
+          <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+            {limited ? (
+              auth.isDemoMode ? (
+                <>
+                  <p role="status" className="mb-4 text-sm">
+                    Staff only. Your client portal is shown below.
+                  </p>
+                  <PortalView />
+                </>
+              ) : (
+                <DemoScopeGate featureName="Client Portal" />
+              )
+            ) : (
+              children
+            )}
+          </div>
+        </main>
+      </div>
+      <ToastStack />
+    </div>
+  );
+}
