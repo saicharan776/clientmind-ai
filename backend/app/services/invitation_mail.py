@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 from html import escape
+from secrets import token_hex
 
 import httpx
 from fastapi import HTTPException
@@ -12,22 +13,33 @@ from app.database.supabase_client import _cached_admin_client
 
 def send_invitation(settings: Settings, email: str, business: str, role: str, token: str):
     link = f"{settings.INVITE_ORIGIN}/join#{token}"
-    name = escape(" ".join(business.split()))
-    label = "an employee" if role == "employee" else "a client portal user"
+    workspace = " ".join(business.split())
+    name = escape(workspace)
+    label = "Employee" if role == "employee" else "Client portal"
+    # Gmail can thread repeat invitations and collapse the second action.
+    # Keep the public reference independent of the private enrollment token.
+    reference = token_hex(5).upper()
+    action = f"Accept invitation to {workspace}"
+    instructions = (
+        "Create a password or sign in with your existing account. "
+        "This link expires in seven days. Do not forward it. "
+        "If you weren't expecting this invitation, ignore this email."
+    )
     response = httpx.post(
         "https://api.brevo.com/v3/smtp/email",
         headers={"api-key": settings.BREVO_API_KEY},
         json={
             "sender": {"name": "ClientMind AI", "email": settings.INVITE_SENDER},
             "to": [{"email": email}],
-            "subject": "You’re invited to a ClientMind AI workspace",
+            "subject": f"ClientMind AI {label} invitation {reference} · {workspace[:60]}",
+            "textContent": f"{action} ({label}, {reference})\n{link}\n\n{instructions}",
             "htmlContent": (
-                "<h2>Join your team on ClientMind AI</h2>"
-                f"<p>You’re invited to <strong>{name}</strong> as {label}.</p>"
-                f'<p><a href="{link}">Accept invitation</a></p>'
-                "<p>Create your password or sign in with your existing account. "
-                "This private link expires in seven days. Do not forward it. "
-                "If you weren't expecting this invitation, ignore this email.</p>"
+                f"<p>ClientMind AI · {label} · {reference}</p>"
+                f"<h2>Join {name}</h2>"
+                f'<p><a href="{link}" style="display:inline-block;background:#4338ca;'
+                'color:#fff;font:bold 16px Arial;padding:14px 20px;border-radius:8px;'
+                f'text-decoration:none">{escape(action)}</a></p>'
+                f"<p>{instructions}</p>"
             ),
         },
         timeout=15,
