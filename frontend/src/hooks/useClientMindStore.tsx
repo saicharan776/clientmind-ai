@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import React, {
   createContext,
   useCallback,
@@ -178,6 +179,7 @@ const LIVE_EMPTY_STATE: PersistedState = {
 };
 
 export function ClientMindProvider({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
   const auth = useAuthSession();
   const [state, setState] = useState<PersistedState>(
     auth.isDemoMode ? DEFAULT_STATE : LIVE_EMPTY_STATE
@@ -1012,7 +1014,12 @@ export function ClientMindProvider({ children }: { children: React.ReactNode }) 
     toggleClientAssignment,
   };
 
-  return <ClientMindContext.Provider value={value}>{hydrated ? <div key={auth.isDemoMode ? activeUser.id : (auth.activeWorkspace?.business_id ?? "live")}>{children}</div> : <p role="status" className="p-6">Loading workspace...</p>}</ClientMindContext.Provider>;
+  // Link pages consume a URL fragment once. Session restoration or account
+  // switching must not unmount them after the fragment has been cleared.
+  const scope = pathname === "/join" || pathname === "/reset-password"
+    ? pathname
+    : auth.isDemoMode ? activeUser.id : (auth.activeWorkspace?.business_id ?? "live");
+  return <ClientMindContext.Provider value={value}>{hydrated ? <div key={scope}>{children}</div> : <p role="status" className="p-6">Loading workspace...</p>}</ClientMindContext.Provider>;
 }
 
 export function useClientMind() {
