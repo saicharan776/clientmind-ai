@@ -5,7 +5,7 @@ from uuid import UUID
 
 from fastapi import HTTPException, status
 from postgrest.exceptions import APIError
-from supabase import Client, create_client
+from supabase import Client, ClientOptions, create_client
 from supabase_auth.errors import (
     AuthApiError,
     AuthInvalidJwtError,
@@ -79,6 +79,7 @@ class SupabaseAuthGateway(AuthGateway):
 
     def __init__(self, settings: Settings) -> None:
         _require_supabase_configured(settings)
+        self._settings = settings
         self._anon: Client = _new_anon_client(
             settings.SUPABASE_URL, settings.SUPABASE_ANON_KEY
         )
@@ -145,9 +146,23 @@ class SupabaseAuthGateway(AuthGateway):
         )
 
     def send_password_recovery(self, email: str, redirect_to: str | None = None) -> None:
-        options = {"redirect_to": redirect_to} if redirect_to else None
+        redirects = {
+            origin + path: origin + "/reset-password"
+            for origin in self._settings.CORS_ORIGINS
+            for path in ("/login", "/reset-password")
+        }
+        if redirect_to and redirect_to not in redirects:
+            raise HTTPException(400, "Invalid password recovery destination")
+        options = {"redirect_to": redirects[redirect_to]} if redirect_to else None
         try:
-            self._anon.auth.reset_password_for_email(email.lower(), options=options)
+            # The browser opening the email cannot access a server-side PKCE verifier.
+            # Only recovery uses a fragment session. Other auth flows keep their defaults.
+            recovery = create_client(
+                self._settings.SUPABASE_URL,
+                self._settings.SUPABASE_ANON_KEY,
+                options=ClientOptions(flow_type="implicit", persist_session=False, auto_refresh_token=False),
+            )
+            recovery.auth.reset_password_for_email(email.lower(), options=options)
         except Exception as exc:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,

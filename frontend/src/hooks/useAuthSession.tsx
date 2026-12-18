@@ -203,6 +203,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [clearClientAuth, isDemoMode, persistBusinessPreference]);
 
   useEffect(() => {
+    // Never import a recovery session into the normal workspace client.
+    const { pathname, hash, search } = window.location;
+    if (pathname === "/reset-password") return;
+    if (pathname === "/" || pathname === "/login") {
+      const params = new URLSearchParams(hash.slice(1));
+      if (params.get("type") === "recovery" || params.get("error_code") === "otp_expired") {
+        window.location.replace("/reset-password" + hash);
+        return;
+      }
+      if (new URLSearchParams(search).has("code") && pathname === "/login") {
+        // Legacy server PKCE links cannot be exchanged in this browser.
+        window.location.replace("/reset-password");
+        return;
+      }
+    }
     if (isDemoMode) {
       setStatus("authenticated");
       setError(null);

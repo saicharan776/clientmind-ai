@@ -28,7 +28,7 @@ export default function ForgotPasswordPage() {
     setBusy(true);
     try {
       const redirectTo =
-        typeof window !== "undefined" ? `${window.location.origin}/login` : undefined;
+        `${window.location.origin}/reset-password`;
       const msg = await auth.requestPasswordRecovery(email, redirectTo);
       setSentMessage(msg);
     } catch (err) {
@@ -48,7 +48,7 @@ export default function ForgotPasswordPage() {
       </div>
       <h1 className="mt-2 text-xl font-bold text-slate-900">Reset Password</h1>
       <p className="mt-1 text-xs text-slate-500">
-        Enter your account email to receive Supabase Auth recovery instructions.
+        Enter your account email. Open the newest link we send to create a new password.
       </p>
 
       {error ? (
