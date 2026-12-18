@@ -121,6 +121,11 @@ class WorkspaceRepository(ABC):
         """Store a hashed invitation for an employee or portal client."""
 
     @abstractmethod
+    def check_invitation_limits(self, business_id: UUID, email: str) -> None:
+        """Limit email invitations per workspace and recipient."""
+        ...
+
+    @abstractmethod
     def accept_invitation(
         self,
         user_id: UUID,

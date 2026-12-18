@@ -73,6 +73,11 @@ class AcceptInvitationRequest(BaseModel):
     token: str = Field(min_length=16, max_length=256)
 
 
+class InvitedAccountRequest(AcceptInvitationRequest):
+    password: str = Field(min_length=8, max_length=128, repr=False)
+    full_name: str = Field(min_length=2, max_length=120, pattern=r"\S")
+
+
 class AssignmentCreateRequest(BaseModel):
     """Assign an employee to a client within the same business."""
 

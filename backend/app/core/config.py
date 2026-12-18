@@ -20,6 +20,9 @@ class Settings(BaseSettings):
     APP_NAME: str = "ClientMind AI"
     APP_ENV: Literal["development", "staging", "production", "test"] = "development"
     APP_VERSION: str = "0.1.0"
+    BREVO_API_KEY: str = Field(default="", repr=False)
+    INVITE_SENDER: str = ""
+    INVITE_ORIGIN: str = "https://clientmind-ai.vercel.app"
     API_V1_PREFIX: str = "/api/v1"
     LOG_LEVEL: str = "INFO"
 

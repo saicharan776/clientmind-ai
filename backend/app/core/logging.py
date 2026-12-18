@@ -23,6 +23,7 @@ def configure_logging(level: str = "INFO") -> None:
     handler.setFormatter(RedactedFormatter((
         settings.SUPABASE_ANON_KEY, settings.SUPABASE_SERVICE_ROLE_KEY,
         settings.SUPABASE_JWT_SECRET, settings.HINDSIGHT_API_KEY, settings.GROQ_API_KEY,
+        settings.BREVO_API_KEY,
     )))
 
     log_level = getattr(logging, level.upper(), logging.INFO)

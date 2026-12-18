@@ -273,6 +273,9 @@ class InMemoryWorkspaceRepository(WorkspaceRepository):
             expires_at=expires_at,
         )
 
+    def check_invitation_limits(self, business_id: UUID, email: str) -> None:
+        pass
+
     def accept_invitation(
         self,
         user_id: UUID,

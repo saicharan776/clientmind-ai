@@ -25,7 +25,6 @@ export function WorkspaceAdmin({ team }: { team: boolean }) {
   const [invites, setInvites] = useState<Invite[]>([]);
   const [clients, setClients] = useState<ClientResponse[]>([]);
   const [role, setRole] = useState("employee");
-  const [token, setToken] = useState("");
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -53,21 +52,20 @@ export function WorkspaceAdmin({ team }: { team: boolean }) {
     setBusy(true);
     setError("");
     setNotice("");
-    setToken("");
     try {
       const result = await apiFetch<Invite | BusinessResponse | undefined>(
         path,
         { method, body: body ? JSON.stringify(body) : undefined },
       );
-      if (result && "invite_token" in result && result.invite_token)
-        setToken(result.invite_token);
       if (path === "/businesses" && result) {
         await auth.selectWorkspace(result.id);
         return;
       }
       if (path === current || path.endsWith("retry-bank"))
         await auth.refreshAuthSession();
-      setNotice("Changes saved.");
+      setNotice(path.endsWith("/invitations/email") && result && "email" in result
+        ? "Invitation queued for " + result.email + ". The private link expires in 7 days."
+        : "Changes saved.");
       await load();
     } catch (e) {
       setError((e as Error).message);
@@ -98,24 +96,6 @@ export function WorkspaceAdmin({ team }: { team: boolean }) {
       {busy && <p role="status">Updating workspace…</p>}
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
-      {token && (
-        <article>
-          <h2>Invitation created</h2>
-          <p>
-            Copy this one-time token now. Share it privately with the invited
-            person along with the{" "}
-            <Link href="/accept-invite">invitation page</Link>. No email was
-            sent.
-          </p>
-          <input
-            aria-label="Invitation token"
-            readOnly
-            value={token}
-            onFocus={(e) => e.target.select()}
-          />
-          <button onClick={() => setToken("")}>Hide token</button>
-        </article>
-      )}
       {team ? (
         <>
           <article>
@@ -153,7 +133,7 @@ export function WorkspaceAdmin({ team }: { team: boolean }) {
             ))}
           </article>
           <form
-            onSubmit={(e) => void change(current + "/invitations", fields(e))}
+            onSubmit={(e) => void change(current + "/invitations/email", fields(e))}
           >
             <h2>Invite a teammate or portal user</h2>
             <label>
@@ -172,7 +152,8 @@ export function WorkspaceAdmin({ team }: { team: boolean }) {
               </select>
             </label>
             {role === "client" && clientSelect}
-            <button>Create invitation</button>
+            <p>We’ll email a private link to create a password or sign in and join this workspace.</p>
+            <button>Send invitation email</button>
           </form>
           <article>
             <h2>Invitations</h2>

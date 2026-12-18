@@ -18,6 +18,7 @@ const PUBLIC_ROUTES = new Set([
   "/forgot-password",
   "/reset-password",
   "/accept-invite",
+  "/join",
 ]);
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -43,7 +44,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     }
   }, [auth.isDemoMode, auth.status, isPublicRoute, pathname, router]);
 
-  if (pathname === "/reset-password" || (!auth.isDemoMode && isPublicRoute)) {
+  if (pathname === "/reset-password" || pathname === "/join" || (!auth.isDemoMode && isPublicRoute)) {
     return (
       <div className="min-h-screen bg-[#F6F7FC] text-slate-900">
         <main id="main-content" className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">

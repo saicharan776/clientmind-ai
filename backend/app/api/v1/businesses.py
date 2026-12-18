@@ -1,4 +1,7 @@
 from typing import Literal
+import httpx
+from app.core.config import Settings, get_settings
+from app.services.invitation_mail import create_invited_account, pending_email_invite, send_invitation
 from uuid import UUID
 
 from postgrest.exceptions import APIError
@@ -24,6 +27,7 @@ from app.schemas.business import (
     CreateBusinessRequest,
     InvitationCreateRequest,
     InvitationResponse,
+    InvitedAccountRequest,
 )
 
 router = APIRouter(prefix="/businesses", tags=["Businesses & Team"])
@@ -158,6 +162,39 @@ async def invite_member(
         client_id=payload.client_id,
     )
     return invitation.model_copy(update={"invite_token": raw_token})
+
+
+@router.post("/current/invitations/email", response_model=InvitationResponse, status_code=201)
+def email_invitation(
+    payload: InvitationCreateRequest,
+    ctx: WorkspaceContext = Depends(require_roles("owner")),
+    repo: WorkspaceRepository = Depends(get_workspace_repo),
+    settings: Settings = Depends(get_settings),
+):
+    if not settings.BREVO_API_KEY or not settings.INVITE_SENDER:
+        raise HTTPException(503, "Invitation email is not configured yet.")
+    repo.check_invitation_limits(ctx.business_id, str(payload.email))
+    token = "mail." + generate_invite_token()[0]
+    invitation = repo.create_invitation(
+        business_id=ctx.business_id, email=str(payload.email), role=payload.role,
+        invited_by=ctx.user_id, token_hash=hash_token(token), client_id=payload.client_id,
+    )
+    try:
+        send_invitation(settings, invitation.email, ctx.business_name, invitation.role, token)
+    except httpx.HTTPError:
+        repo.revoke_invitation(business_id=ctx.business_id, invitation_id=invitation.id)
+        raise HTTPException(502, "Email could not be queued. Invitation revoked. Please retry.") from None
+    return invitation.model_copy(update={"invite_token": None})
+
+
+@router.post("/invitations/preview")
+def preview_invitation(payload: AcceptInvitationRequest, settings: Settings = Depends(get_settings)):
+    return pending_email_invite(settings, payload.token)
+
+
+@router.post("/invitations/account", status_code=201)
+def invited_account(payload: InvitedAccountRequest, settings: Settings = Depends(get_settings)):
+    return create_invited_account(settings, payload.token, payload.password, payload.full_name.strip())
 
 
 @router.post(

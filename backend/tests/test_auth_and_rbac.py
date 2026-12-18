@@ -45,6 +45,64 @@ def _auth_headers(token: str, business_id: str | None = None) -> dict[str, str]:
     return headers
 
 
+def test_email_invite_only_recipient_can_join(isolated_env, monkeypatch):
+    import httpx
+    from app.core.security import hash_token
+    from app.services import invitation_mail
+
+    client, auth, repo = isolated_env
+    settings = app.dependency_overrides[get_settings]()
+    settings.BREVO_API_KEY = "test"
+    settings.INVITE_SENDER = "sender@example.com"
+    owner = client.post("/api/v1/auth/register", json={
+        "email": "owner@example.com", "password": "Password123!",
+        "full_name": "Owner", "business_name": "Team <Alpha>",
+    }).json()
+    headers = _auth_headers(owner["access_token"], owner["workspace"]["business_id"])
+    endpoint = "/api/v1/businesses/current/invitations/email"
+    payload = {"email": "join@example.com", "role": "employee"}
+    sent = []
+
+    def capture(url, **kwargs):
+        sent.append(kwargs["json"])
+        return httpx.Response(201, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(invitation_mail.httpx, "post", capture)
+    response = client.post(endpoint, headers=headers, json=payload)
+    assert response.status_code == 201 and response.json()["invite_token"] is None
+    assert sent[0]["to"] == [{"email": payload["email"]}]
+    html = sent[0]["htmlContent"]
+    assert "&lt;Alpha&gt;" in html
+    token = html.split("/join#")[1].split('"')[0]
+    assert token.startswith("mail.") and hash_token(token) in repo.invitations
+    assert token not in response.text
+    accept = "/api/v1/businesses/invitations/accept"
+    assert client.post(accept, headers=headers, json={"token": token}).status_code >= 400
+    uid = auth.seed_user(payload["email"], "Employee123!", "Employee")
+    employee = _auth_headers(mint_test_jwt(uid, payload["email"], "Employee"))
+    joined = client.post(accept, headers=employee, json={"token": token, "role": "owner"})
+    assert joined.json()["role"] == "employee"
+    assert client.post(accept, headers=employee, json={"token": token}).status_code >= 400
+    assert client.post(endpoint, headers=employee, json=payload).status_code == 403
+    assert len(sent) == 1
+
+    def unavailable(*args, **kwargs):
+        raise httpx.ConnectError("unavailable")
+
+    monkeypatch.setattr(invitation_mail.httpx, "post", unavailable)
+    payload["email"] = "other@example.com"
+    assert client.post(endpoint, headers=headers, json=payload).status_code == 502
+    assert list(repo.invitations.values())[-1]["status"] == "revoked"
+
+
+def test_legacy_token_cannot_confirm_email(isolated_env):
+    client, _, _ = isolated_env
+    response = client.post("/api/v1/businesses/invitations/account", json={
+        "token": "X" * 43, "full_name": "Employee", "password": "Password123!",
+    })
+    assert response.status_code == 410
+
+
 def test_jwt_authentication_rejects_missing_invalid_and_expired_tokens(isolated_env) -> None:
     client, _, _ = isolated_env
 

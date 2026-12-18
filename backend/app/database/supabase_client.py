@@ -398,6 +398,14 @@ class SupabaseWorkspaceRepository(WorkspaceRepository):
         )
         return InvitationResponse.model_validate(res.data[0])
 
+    def check_invitation_limits(self, business_id: UUID, email: str) -> None:
+        since = datetime.now(timezone.utc) - timedelta(hours=1)
+        rows = (self._db.table("business_invitations").select("email")
+                .eq("business_id", str(business_id)).gte("created_at", since.isoformat())
+                .limit(30).execute().data)
+        if len(rows) >= 30 or sum(row["email"] == email.lower() for row in rows) >= 3:
+            raise HTTPException(429, "Invitation limit reached. Try again in an hour.")
+
     def accept_invitation(
         self,
         user_id: UUID,
