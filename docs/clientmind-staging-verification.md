@@ -6,6 +6,8 @@ Hold production. The isolated free Supabase project ClientMind-QA-Isolated conta
 
 ## Checks completed
 
+- Hosted follow-up on codex/staging. The free Render service at https://clientmind-qa-api.onrender.com/api/v1/health returned staging. A login preflight accepted https://clientmind-ai-git-codex-staging-letmein-76-s-projects.vercel.app and rejected the production frontend origin. Vercel overrides are scoped to this branch.
+
 - Ran the 20-file migration sequence on disposable PostgreSQL. Applied the first 19 files and then 0018 on isolated Supabase. All 40 public tables checked had RLS enabled. Anonymous and signed-in reads returned no accessible rows or were denied on outbox, member_access, project_memory, memory_sync and events.
 - Verified application review, CEO MFA, activation and founder setup. A password-only founder grant returned 403. After real Supabase TOTP verification, grant and revocation returned 200. Team-only access returned 403 for clients.
 - Exercised project assignment, task submission, approval, completion, publication, client portal redaction, channel restrictions, reporting and private text upload/download. Premature completion and unauthorized client download were denied.
