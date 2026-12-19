@@ -63,10 +63,10 @@ export default function AnalyticsPage() {
     } finally {
       setLoading(false);
     }
-  }, [ws, auth.isDemoMode, isClient, isAdminWithReports]);
+  }, [ws, auth.isDemoMode, isClient, isAdminWithReports, isDelegatedAdminNoReports]);
 
   useEffect(() => {
-    load();
+    void load();
   }, [load]);
 
   if (isDelegatedAdminNoReports) {

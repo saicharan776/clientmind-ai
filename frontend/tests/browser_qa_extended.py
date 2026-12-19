@@ -114,7 +114,6 @@ def respond(route):
 
 
 def login_as(page, mode, capabilities=None, next_path=None):
-    blocked_calls.clear()
     ws = None
     if mode in ("owner", "admin", "employee", "client"):
         ws = dict(
@@ -174,6 +173,7 @@ def run():
         # 2. Team-only delegated admin never sees forbidden tabs or fires 403 /clients or /reports/me
         page = browser.new_page(viewport={"width": 1440, "height": 900}, service_workers="block")
         page.route("**/*", respond)
+        blocked_calls.clear()
         login_as(page, "admin", capabilities=["team"])
         page.get_by_text("Delegated Admin (team)").wait_for(timeout=10000)
         assert page.locator('a[href="/team"]').count() > 0
@@ -198,6 +198,10 @@ def run():
         page.wait_for_url("**/", timeout=10000)
         page.get_by_text("Authorized Client Portal").wait_for(timeout=10000)
         assert page.get_by_text("Preview feature disabled").count() == 0
+        for route in ("/interactions", "/commitments"):
+            login_as(page, "client", next_path=route)
+            page.get_by_text("Restricted to staff accounts").wait_for(timeout=10000)
+            page.get_by_text("Authorized Client Portal").wait_for(timeout=10000)
         login_as(page, "client", next_path="/clients")
         page.get_by_text("Restricted to staff accounts").wait_for(timeout=10000)
         page.get_by_text("Authorized Client Portal").wait_for(timeout=10000)

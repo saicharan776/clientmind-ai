@@ -233,13 +233,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   const limited =
     (auth.isDemoMode ? activeRole : auth.activeWorkspace?.role) === "client" &&
     ![
-      ...(auth.isDemoMode ? ["/", "/clients"] : ["/"]),
+      ...(auth.isDemoMode ? ["/", "/clients", "/interactions", "/commitments"] : ["/"]),
       "/portal",
       "/projects",
       "/inbox",
       "/analytics",
-      "/interactions",
-      "/commitments",
       "/login",
       "/forgot-password",
       "/accept-invite",
@@ -257,7 +255,10 @@ export function AppShell({ children }: { children: ReactNode }) {
       <Sidebar mobileOpen={mobileOpen} onCloseMobile={() => setMobileOpen(false)} />
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar onOpenMobileNav={() => setMobileOpen(true)} />
-        <main id="main-content" tabIndex={-1} className="flex-1 overflow-y-auto focus:outline-none">
+        <main
+          key={JSON.stringify([auth.activeWorkspace?.business_id, auth.activeWorkspace?.role,
+            auth.activeWorkspace?.access_kind, auth.activeWorkspace?.capabilities])}
+          id="main-content" tabIndex={-1} className="flex-1 overflow-y-auto focus:outline-none">
           <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
             {limited ? (
               <>
