@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useAuthSession } from "@/hooks/useAuthSession";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
-export function PlatformChallenge({ founder = false }: { founder?: boolean }) {
+export function PlatformChallenge({ founder = false, accountSetup = false }: { founder?: boolean; accountSetup?: boolean }) {
   const auth = useAuthSession();
   const [error, setError] = useState("");
   const [enrollment, setEnrollment] = useState<{ id: string; qr_code: string } | null>(null);
@@ -42,7 +42,7 @@ export function PlatformChallenge({ founder = false }: { founder?: boolean }) {
       if (factors.error) throw factors.error;
       const factor = enrollment ?? factors.data.totp.find(item => item.status === "verified");
       if (!factor) {
-        setError(founder ? "Set up your authenticator first." : "No verified authenticator. Contact the database operator to complete CEO enrollment.");
+        setError(founder || accountSetup ? "Set up your authenticator first." : "No verified authenticator. Contact the database operator to complete CEO enrollment.");
         return;
       }
       const result = await client.auth.mfa.challengeAndVerify({ factorId: factor.id, code });
@@ -57,10 +57,10 @@ export function PlatformChallenge({ founder = false }: { founder?: boolean }) {
   }
 
   return (
-    <section className={founder ? "" : "grid min-h-screen place-items-center bg-slate-50 p-6"}>
+    <section className={founder || accountSetup ? "" : "grid min-h-screen place-items-center bg-slate-50 p-6"}>
       <form onSubmit={verify} className="w-full max-w-sm space-y-4 rounded-2xl bg-white p-7 shadow">
-        <h1 className="text-xl font-bold">{founder ? "Verify to manage administrator access" : "Verify platform access"}</h1>
-        {founder && !enrollment && <button type="button" disabled={busy} onClick={() => void enroll()}
+        <h1 className="text-xl font-bold">{accountSetup ? "Secure your account" : founder ? "Verify to manage administrator access" : "Verify platform access"}</h1>
+        {(founder || accountSetup) && !enrollment && <button type="button" disabled={busy} onClick={() => void enroll()}
           className="text-indigo-700">Set up an authenticator</button>}
         {enrollment && <div>Scan privately with your authenticator app.
           <img alt="Authenticator enrollment QR code" width={200} height={200} src={enrollment.qr_code} />

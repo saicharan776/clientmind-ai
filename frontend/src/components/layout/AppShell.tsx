@@ -154,6 +154,14 @@ export function AppShell({ children }: { children: ReactNode }) {
   }
 
   const isPlatformPath = pathname === "/platform" || pathname.startsWith("/platform/");
+  if (isPlatformPath && !auth.isDemoMode && !auth.isPlatformCeo && auth.activeWorkspace) {
+    return (
+      <main className="mx-auto max-w-lg p-8">
+        <h1 className="text-xl font-semibold">Platform administrator access required</h1>
+        <Link href="/" className="mt-4 inline-block text-indigo-700 underline">Return to workspace</Link>
+      </main>
+    );
+  }
   if (isPlatformPath && auth.isPlatformCeo && !auth.mfaVerified && !auth.isDemoMode) {
     return <PlatformChallenge />;
   }
@@ -228,6 +236,12 @@ export function AppShell({ children }: { children: ReactNode }) {
               Sign out
             </button>
           </div>
+          {!auth.isPlatformCeo && (
+            <details className="mt-5 text-left text-sm">
+              <summary className="cursor-pointer font-semibold">Account security</summary>
+              {auth.mfaVerified ? <p role="status">Authenticator verified.</p> : <PlatformChallenge accountSetup />}
+            </details>
+          )}
         </div>
         <ToastStack />
       </div>

@@ -206,7 +206,7 @@ export default function ApplicationsStatusPage() {
                     Workspace Approved — Enter Founder Activation Token
                   </p>
                   <p className="text-[11px] text-indigo-800">
-                    Open your activation link email or paste the activation token below (expires{" "}
+                    Enter the one-time token from the platform administrator below (expires{" "}
                     {app.activation_expires_at ? formatUtcDateTime(app.activation_expires_at) : "within 7 days"}).
                   </p>
                   <div className="flex flex-wrap gap-2">

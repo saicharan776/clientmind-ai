@@ -24,6 +24,7 @@ function LoginFormContent() {
   const [error, setError] = useState("");
 
   const nextPath = isSafeInternalPath(searchParams.get("next"));
+  const approvals = !auth.isDemoMode && searchParams.get("mode") === "approvals";
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -46,6 +47,15 @@ function LoginFormContent() {
     setBusy(true);
     try {
       const session = await auth.login(email, password);
+      if (approvals) {
+        if (!session.me?.is_platform_ceo) {
+          await auth.signOut();
+          setError("Company approvals require the platform administrator account. Use workspace sign-in for other accounts.");
+          return;
+        }
+        router.replace("/platform/applications");
+        return;
+      }
       pushToast(`Signed in as ${session.user.full_name}`, "emerald");
       if (nextPath !== "/") {
         router.push(nextPath);
@@ -96,10 +106,11 @@ function LoginFormContent() {
       </div>
 
       <div className="p-8">
-        <h2 className="text-xl font-bold text-slate-900">Sign in to ClientMind AI</h2>
+        <h2 className="text-xl font-bold text-slate-900">{approvals ? "Company approvals" : "Sign in to ClientMind AI"}</h2>
         <p className="mt-1 text-xs text-slate-500">
           {auth.isDemoMode
             ? "Enter a demo persona email or pick a quick-launch profile."
+            : approvals ? "Platform administrator only. Verify with your authenticator to review workspace requests."
             : "Sign in with your verified workspace email and password."}
         </p>
 
@@ -157,7 +168,7 @@ function LoginFormContent() {
             disabled={busy}
             className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 py-2.5 text-sm font-semibold text-white shadow-sm hover:opacity-95 disabled:opacity-50"
           >
-            {busy ? "Signing in..." : "Enter Workspace"}
+            {busy ? "Signing in..." : approvals ? "Review company requests" : "Enter Workspace"}
             <ArrowRight className="h-4 w-4" />
           </button>
         </form>
@@ -201,6 +212,13 @@ function LoginFormContent() {
           </div>
         ) : null}
 
+        {!auth.isDemoMode && (
+          <Link href={approvals ? "/login" : "/login?mode=approvals"}
+            className="mt-5 flex items-center gap-2 text-sm font-semibold text-indigo-700 hover:underline">
+            <ShieldCheck className="h-4 w-4" aria-hidden />
+            {approvals ? "Back to workspace sign-in" : "Platform administrator sign-in"}
+          </Link>
+        )}
         <div className="mt-6 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
           <Link href="/forgot-password" className="hover:text-indigo-600 hover:underline">
             Forgot password?

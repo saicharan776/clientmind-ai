@@ -99,6 +99,7 @@ export default function PlatformApplicationsPage() {
     setBusyId(businessId);
     try {
       const res = await revokeCompanyActivation(businessId);
+      setIssuedTokenNotice(null);
       pushToast(res.message, "amber");
       await load();
     } catch (err) {
@@ -139,11 +140,22 @@ export default function PlatformApplicationsPage() {
             One-Time Activation Token Generated for {issuedTokenNotice.company}
           </p>
           <p className="mt-1 text-indigo-800">
-            Save or deliver securely if outbound email is not enabled; raw tokens are never stored or shown again:
+            Send this token privately to the verified applicant. They must sign in and enter it on the Company Applications page.
           </p>
           <code className="mt-2 block break-all rounded-lg bg-white px-3 py-2 font-mono text-[11px]">
             {issuedTokenNotice.token}
           </code>
+          <button type="button" className="mt-3 font-semibold underline"
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(issuedTokenNotice.token);
+                pushToast("Activation token copied.", "emerald");
+              } catch {
+                pushToast("Select the activation token and copy it manually.", "amber");
+              }
+            }}>Copy activation token</button>
+          <button type="button" className="ml-4 font-semibold underline"
+            onClick={() => setIssuedTokenNotice(null)}>Dismiss token</button>
         </div>
       ) : null}
 
