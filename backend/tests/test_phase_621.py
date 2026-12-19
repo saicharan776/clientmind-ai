@@ -17,6 +17,7 @@ from app.core import security
 from app.core.config import Settings
 from app.database.supabase_client import SupabaseWorkspaceRepository
 from app.services.hindsight_service import provision_bank_for_new_business
+from tests.fakes import register_and_approve_workspace
 from tests.test_memory import memory_env, _headers
 from tests.test_migrations import REQUIRED_TABLES
 
@@ -100,10 +101,10 @@ def test_invite_conflict_does_not_write_membership_separately():
 
 
 def test_bank_failure_and_retry(memory_env):
-    http, _, repo, gateway = memory_env
+    http, auth, repo, gateway = memory_env
     gateway.should_fail = True
-    registration = http.post("/api/v1/auth/register", json=dict(email="test@studio.ai",
-        password="TestPass123!", full_name="Test Owner", business_name="Studio")).json()
+    registration = register_and_approve_workspace(http, auth, repo, email="test@studio.ai",
+        password="TestPass123!", full_name="Test Owner", business_name="Studio")
     workspace = registration["workspace"]
     assert workspace["bank_status"] == "failed"
     assert repo.memory_audits[0].status == "failed"
@@ -177,7 +178,8 @@ def test_sql_files_lexical_balance_and_read_only_checks():
 
 
 def test_verifier_matches_migration_inventory():
-    definitions = "\n".join(p.read_text(encoding="utf8").lower() for p in sorted(MIG.glob("*.sql")))
+    baseline_files = [p for p in sorted(MIG.glob("*.sql")) if p.name[:4] <= "0010"]
+    definitions = "\n".join(p.read_text(encoding="utf8").lower() for p in baseline_files)
     checkpoint = (DB / "verify-staging.sql").read_text(encoding="utf8")
     after = (DB / "check-6.2C-after-0005.sql").read_text(encoding="utf8")
     final = (DB / "check-6.2C-final.sql").read_text(encoding="utf8")

@@ -17,6 +17,7 @@ from tests.fakes import (
     InMemoryWorkspaceRepository,
     TEST_JWT_SECRET,
     mint_test_jwt,
+    register_and_approve_workspace,
 )
 
 
@@ -55,21 +56,20 @@ def _headers(token: str, business_id: str | None = None) -> dict[str, str]:
 
 
 def test_business_registration_provisions_hindsight_bank_and_audits(memory_env) -> None:
-    client, _, repo, hindsight = memory_env
+    client, auth, repo, hindsight = memory_env
 
-    reg = client.post(
-        "/api/v1/auth/register",
-        json={
-            "email": "owner@nova.ai",
-            "password": "Password123!",
-            "full_name": "Nova Owner",
-            "business_name": "Nova Agency",
-            "industry": "Marketing",
-        },
+    reg = register_and_approve_workspace(
+        client,
+        auth,
+        repo,
+        email="owner@nova.ai",
+        password="Password123!",
+        full_name="Nova Owner",
+        business_name="Nova Agency",
+        industry="Marketing",
     )
-    assert reg.status_code == 201
-    biz_id = reg.json()["workspace"]["business_id"]
-    bank_id = reg.json()["workspace"]["hindsight_bank_id"]
+    biz_id = reg["workspace"]["business_id"]
+    bank_id = reg["workspace"]["hindsight_bank_id"]
     assert bank_id == f"biz_{biz_id}"
     assert bank_id in hindsight.banks
 
@@ -80,17 +80,17 @@ def test_business_registration_provisions_hindsight_bank_and_audits(memory_env) 
 
 
 def test_retain_recall_and_preference_evolution_reflect_flow(memory_env) -> None:
-    client, _, repo, _ = memory_env
+    client, auth, repo, _ = memory_env
 
-    reg = client.post(
-        "/api/v1/auth/register",
-        json={
-            "email": "owner@studio.ai",
-            "password": "Password123!",
-            "full_name": "Studio Owner",
-            "business_name": "Design Studio",
-        },
-    ).json()
+    reg = register_and_approve_workspace(
+        client,
+        auth,
+        repo,
+        email="owner@studio.ai",
+        password="Password123!",
+        full_name="Studio Owner",
+        business_name="Design Studio",
+    )
     token = reg["access_token"]
     biz_id = reg["workspace"]["business_id"]
     bank_id = reg["workspace"]["hindsight_bank_id"]
@@ -202,15 +202,15 @@ def test_retain_recall_and_preference_evolution_reflect_flow(memory_env) -> None
 def test_employee_and_client_memory_permissions_enforced(memory_env) -> None:
     client, auth, repo, _ = memory_env
 
-    owner_reg = client.post(
-        "/api/v1/auth/register",
-        json={
-            "email": "owner@rbac-mem.com",
-            "password": "Password123!",
-            "full_name": "Owner",
-            "business_name": "RBAC Agency",
-        },
-    ).json()
+    owner_reg = register_and_approve_workspace(
+        client,
+        auth,
+        repo,
+        email="owner@rbac-mem.com",
+        password="Password123!",
+        full_name="Owner",
+        business_name="RBAC Agency",
+    )
     owner_token = owner_reg["access_token"]
     biz_id = owner_reg["workspace"]["business_id"]
 
@@ -381,26 +381,26 @@ def test_employee_and_client_memory_permissions_enforced(memory_env) -> None:
 
 
 def test_cross_business_memory_access_is_denied(memory_env) -> None:
-    client, _, _, hindsight = memory_env
+    client, auth, repo, hindsight = memory_env
 
-    biz_a = client.post(
-        "/api/v1/auth/register",
-        json={
-            "email": "owner-a@mem.io",
-            "password": "Password123!",
-            "full_name": "Owner A",
-            "business_name": "Agency A",
-        },
-    ).json()
-    biz_b = client.post(
-        "/api/v1/auth/register",
-        json={
-            "email": "owner-b@mem.io",
-            "password": "Password123!",
-            "full_name": "Owner B",
-            "business_name": "Agency B",
-        },
-    ).json()
+    biz_a = register_and_approve_workspace(
+        client,
+        auth,
+        repo,
+        email="owner-a@mem.io",
+        password="Password123!",
+        full_name="Owner A",
+        business_name="Agency A",
+    )
+    biz_b = register_and_approve_workspace(
+        client,
+        auth,
+        repo,
+        email="owner-b@mem.io",
+        password="Password123!",
+        full_name="Owner B",
+        business_name="Agency B",
+    )
 
     token_a = biz_a["access_token"]
     id_a = biz_a["workspace"]["business_id"]
@@ -473,17 +473,17 @@ def test_cross_business_memory_access_is_denied(memory_env) -> None:
 
 
 def test_hindsight_failure_records_failed_audit_and_returns_safe_502(memory_env) -> None:
-    client, _, repo, hindsight = memory_env
+    client, auth, repo, hindsight = memory_env
 
-    reg = client.post(
-        "/api/v1/auth/register",
-        json={
-            "email": "owner@outage.io",
-            "password": "Password123!",
-            "full_name": "Outage Owner",
-            "business_name": "Outage Co",
-        },
-    ).json()
+    reg = register_and_approve_workspace(
+        client,
+        auth,
+        repo,
+        email="owner@outage.io",
+        password="Password123!",
+        full_name="Outage Owner",
+        business_name="Outage Co",
+    )
     token = reg["access_token"]
     biz_id = reg["workspace"]["business_id"]
 

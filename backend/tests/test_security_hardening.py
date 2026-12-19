@@ -32,6 +32,7 @@ from tests.fakes import (
     InMemoryWorkspaceRepository,
     TEST_JWT_SECRET,
     mint_test_jwt,
+    register_and_approve_workspace,
 )
 
 
@@ -381,25 +382,25 @@ def test_full_tenant_and_role_isolation_across_endpoints(monkeypatch) -> None:
     )
 
     with TestClient(test_app) as http:
-        # Provision Business A and Business B
-        owner_a = http.post(
-            "/api/v1/auth/register",
-            json={
-                "email": "owner-a@alpha.io",
-                "password": "Password123!",
-                "full_name": "Owner A",
-                "business_name": "Alpha Studio",
-            },
-        ).json()
-        owner_b = http.post(
-            "/api/v1/auth/register",
-            json={
-                "email": "owner-b@beta.io",
-                "password": "Password123!",
-                "full_name": "Owner B",
-                "business_name": "Beta Studio",
-            },
-        ).json()
+        # Provision Business A and Business B via approved workflow
+        owner_a = register_and_approve_workspace(
+            http,
+            auth,
+            repo,
+            email="owner-a@alpha.io",
+            password="Password123!",
+            full_name="Owner A",
+            business_name="Alpha Studio",
+        )
+        owner_b = register_and_approve_workspace(
+            http,
+            auth,
+            repo,
+            email="owner-b@beta.io",
+            password="Password123!",
+            full_name="Owner B",
+            business_name="Beta Studio",
+        )
 
         tok_a = owner_a["access_token"]
         biz_a = owner_a["workspace"]["business_id"]

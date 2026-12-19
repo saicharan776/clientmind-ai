@@ -47,6 +47,44 @@ def send_invitation(settings: Settings, email: str, business: str, role: str, to
     response.raise_for_status()
 
 
+def send_company_activation_email(
+    settings: Settings,
+    email: str,
+    business_name: str,
+    token: str,
+) -> None:
+    link = f"{settings.INVITE_ORIGIN}/activate#{token}"
+    workspace = " ".join(business_name.split())
+    name = escape(workspace)
+    reference = token_hex(5).upper()
+    action = f"Activate {workspace} workspace"
+    instructions = (
+        "Your ClientMind AI company application has been approved. "
+        "Sign in with your verified founder account and open this link within 7 days to activate your workspace. "
+        "Do not forward this link."
+    )
+    response = httpx.post(
+        "https://api.brevo.com/v3/smtp/email",
+        headers={"api-key": settings.BREVO_API_KEY},
+        json={
+            "sender": {"name": "ClientMind AI", "email": settings.INVITE_SENDER},
+            "to": [{"email": email}],
+            "subject": f"ClientMind AI Workspace Activation {reference} · {workspace[:60]}",
+            "textContent": f"{action} ({reference})\n{link}\n\n{instructions}",
+            "htmlContent": (
+                f"<p>ClientMind AI · Company Activation · {reference}</p>"
+                f"<h2>{name} Approved</h2>"
+                f'<p><a href="{link}" style="display:inline-block;background:#4338ca;'
+                'color:#fff;font:bold 16px Arial;padding:14px 20px;border-radius:8px;'
+                f'text-decoration:none">{escape(action)}</a></p>'
+                f"<p>{instructions}</p>"
+            ),
+        },
+        timeout=15,
+    )
+    response.raise_for_status()
+
+
 def pending_email_invite(settings: Settings, token: str):
     # Legacy owner-visible tokens must never authorize email confirmation.
     if token.startswith("mail."):

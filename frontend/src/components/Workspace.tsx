@@ -194,6 +194,8 @@ function ClientPanel({
   preview: boolean;
 }) {
   const { activeWorkspace } = useAuthSession();
+  const canPublish = activeWorkspace?.role === "owner" ||
+    (activeWorkspace?.access_kind === "admin" && activeWorkspace.capabilities?.includes("publish"));
   const portal = section === "Client Portal";
   const base = "/clients/" + id;
   const [page, turn] = useState(0);
@@ -420,7 +422,7 @@ function ClientPanel({
                   </label>
                 </>
               )}
-              {["Commitments", "Interactions"].includes(section) && (
+              {canPublish && ["Commitments", "Interactions"].includes(section) && (
                 <label>
                   <input
                     type="checkbox"
@@ -568,10 +570,10 @@ function ClientPanel({
                           maxLength={20000}
                         />
                       </label>
-                      <label>
+                      {canPublish && <label>
                         <input type="checkbox" name="share" /> Share the
                         original file and verified text in the portal
-                      </label>
+                      </label>}
                       <label>
                         <input type="checkbox" required /> I verified this text
                         and approve retaining it.

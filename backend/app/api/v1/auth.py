@@ -1,4 +1,4 @@
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, Header, HTTPException, status
 
@@ -8,21 +8,22 @@ from app.api.deps import (
     bearer_scheme,
     get_auth_gateway,
     get_current_user,
-    get_optional_hindsight_gateway,
     get_workspace_repo,
 )
-from app.core.security import TokenUser
+from app.core.security import TokenUser, recent_mfa
 from app.database.repository import AuthGateway, WorkspaceRepository
-from app.services.hindsight_service import HindsightGateway, provision_bank_for_new_business
+from app.schemas.applications import CompanyApplicationCreateRequest
 from app.schemas.auth import (
     AuthSessionResponse,
     LoginRequest,
     MeResponse,
+    MemberRegisterRequest,
     MessageResponse,
     PasswordRecoveryRequest,
     RegisterRequest,
     UserProfile,
 )
+from app.schemas.business import ConnectionRequestCreate
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
@@ -31,35 +32,42 @@ router = APIRouter(prefix="/auth", tags=["Authentication"])
     "/register",
     response_model=AuthSessionResponse,
     status_code=status.HTTP_201_CREATED,
-    summary="Register business owner and create workspace",
+    summary="Register applicant account and submit pending company application",
 )
 async def register_business(
     payload: RegisterRequest,
     auth_gateway: AuthGateway = Depends(get_auth_gateway),
     repo: WorkspaceRepository = Depends(get_workspace_repo),
-    hindsight_gateway: HindsightGateway | None = Depends(get_optional_hindsight_gateway),
 ) -> AuthSessionResponse:
-    """Register a new Supabase user and provision their business workspace as owner."""
+    """Register a user via Supabase Auth and queue a pending company application for CEO review.
+
+    Never auto-provisions an active business workspace before CEO approval and founder activation.
+    """
     signup = auth_gateway.sign_up(
         email=str(payload.email),
         password=payload.password,
         full_name=payload.full_name.strip(),
     )
-    business, membership = repo.create_business_with_owner(
-        owner_id=signup.user_id,
-        owner_email=signup.email,
-        owner_name=signup.full_name,
-        business_name=payload.business_name,
-        industry=payload.industry,
+    repo.upsert_user(signup.user_id, signup.email, signup.full_name)
+    application = repo.submit_company_application(
+        signup.user_id,
+        CompanyApplicationCreateRequest(
+            company_name=payload.business_name,
+            industry=payload.industry,
+            contact_email=payload.contact_email or payload.email,
+            contact_phone=payload.contact_phone,
+            description=payload.description,
+        ),
     )
-    membership.bank_status = await provision_bank_for_new_business(
-        repo=repo,
-        gateway=hindsight_gateway,
-        business_id=business.id,
-        bank_id=business.hindsight_bank_id,
-        business_name=business.name,
-        actor_user_id=signup.user_id,
-        industry=business.industry,
+    repo.record_audit_event(
+        business_id=None,
+        actor=signup.user_id,
+        actor_kind="user",
+        action="company.application.submitted",
+        object_kind="company_request",
+        object_id=application.id,
+        trace_id=uuid4(),
+        result="allowed",
     )
     return AuthSessionResponse(
         access_token=signup.access_token,
@@ -70,8 +78,63 @@ async def register_business(
             email=signup.email,
             full_name=signup.full_name,
         ),
-        workspace=membership,
-        memberships=[membership],
+        workspace=None,
+        memberships=[],
+        application_id=application.id,
+        application_state=application.state,
+    )
+
+
+@router.post(
+    "/register-member",
+    response_model=AuthSessionResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Register an independent Employee or Client user account",
+)
+async def register_member(
+    payload: MemberRegisterRequest,
+    auth_gateway: AuthGateway = Depends(get_auth_gateway),
+    repo: WorkspaceRepository = Depends(get_workspace_repo),
+) -> AuthSessionResponse:
+    """Register a user account without creating a company or workspace membership."""
+    signup = auth_gateway.sign_up(
+        email=str(payload.email),
+        password=payload.password,
+        full_name=payload.full_name.strip(),
+    )
+    repo.upsert_user(signup.user_id, signup.email, signup.full_name)
+    if payload.company_slug:
+        repo.submit_connection_request(
+            signup.user_id,
+            ConnectionRequestCreate(
+                company_slug=payload.company_slug,
+                kind=payload.kind,
+                specialty=payload.specialty if payload.kind == "employee" else None,
+                message=payload.message,
+            ),
+            uuid4(),
+        )
+    repo.record_audit_event(
+        business_id=None,
+        actor=signup.user_id,
+        actor_kind="user",
+        action="member.account.registered",
+        object_kind="user",
+        object_id=signup.user_id,
+        trace_id=uuid4(),
+        result="allowed",
+    )
+    return AuthSessionResponse(
+        access_token=signup.access_token,
+        refresh_token=signup.refresh_token,
+        requires_email_confirmation=signup.requires_email_confirmation,
+        user=UserProfile(
+            id=signup.user_id,
+            email=signup.email,
+            full_name=signup.full_name,
+        ),
+        workspace=None,
+        memberships=[],
     )
 
 
@@ -87,7 +150,8 @@ async def login(
         password=payload.password,
     )
     profile = repo.upsert_user(signin.user_id, signin.email, signin.full_name)
-    memberships = repo.list_user_memberships(signin.user_id)
+    state, _ = repo.get_account_state(signin.user_id)
+    memberships = repo.list_user_memberships(signin.user_id) if state == "active" else []
     return AuthSessionResponse(
         access_token=signin.access_token,
         refresh_token=signin.refresh_token,
@@ -131,11 +195,40 @@ async def get_me(
     repo: WorkspaceRepository = Depends(get_workspace_repo),
     x_business_id: UUID | None = Header(default=None, alias="X-Business-Id"),
 ) -> MeResponse:
-    """Return the authenticated user's profile and active business memberships."""
+    """Return the authenticated user's profile, platform binding, and active business memberships."""
     profile = repo.get_user(current_user.user_id) or repo.upsert_user(
         current_user.user_id, current_user.email, current_user.full_name
     )
+    account_state, valid_after = repo.get_account_state(current_user.user_id)
+    is_ceo, _ = repo.is_platform_ceo(current_user.user_id)
+    mfa_verified = recent_mfa(current_user, 28800 if is_ceo else 900)
+    if account_state != "active":
+        return MeResponse(
+            user=profile,
+            active_workspace=None,
+            memberships=[],
+            is_platform_ceo=False,
+            account_state="suspended",
+            aal=current_user.aal,
+            mfa_verified=mfa_verified,
+            recommended_destination="/login",
+        )
+
+    if valid_after is not None:
+        if current_user.issued_at is None or current_user.issued_at < valid_after.timestamp():
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Session invalidated; please sign in again",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+
     memberships = repo.list_user_memberships(current_user.user_id)
+    apps = repo.list_my_company_applications(current_user.user_id)
+    has_pending = any(a.state == "pending" for a in apps)
+    has_activation_pending = any(
+        a.state == "approved" and a.company_lifecycle_state == "activation_pending"
+        for a in apps
+    )
 
     active = None
     if x_business_id is not None:
@@ -151,8 +244,25 @@ async def get_me(
     elif memberships:
         active = memberships[0]
 
+    destination = "/"
+    if is_ceo and x_business_id is None:
+        destination = "/platform"
+    elif active is None and (has_pending or has_activation_pending):
+        destination = "/applications"
+    elif active is None:
+        destination = "/connections"
+    elif active is not None and active.role == "client":
+        destination = "/portal"
+
     return MeResponse(
         user=profile,
         active_workspace=active,
         memberships=memberships,
+        is_platform_ceo=is_ceo,
+        account_state="active",
+        aal=current_user.aal,
+        mfa_verified=mfa_verified,
+        has_pending_application=has_pending,
+        has_activation_pending=has_activation_pending,
+        recommended_destination=destination,
     )

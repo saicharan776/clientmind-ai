@@ -45,12 +45,20 @@ interface AuthSessionContextValue {
   activeWorkspace: WorkspaceMembershipApi | null;
   memberships: WorkspaceMembershipApi[];
   selectedBusinessId: string | null;
+  isPlatformCeo: boolean;
+  accountState: "active" | "suspended";
+  aal: string;
+  mfaVerified: boolean;
+  hasPendingApplication: boolean;
+  hasActivationPending: boolean;
+  recommendedDestination: string;
   error: string | null;
   refreshAuthSession: () => Promise<MeResponse | null>;
-  login: (email: string, password: string) => Promise<AuthSessionResponse>;
+  login: (email: string, password: string) => Promise<AuthSessionResponse & { me?: MeResponse | null }>;
   register: (payload: RegisterRequest) => Promise<AuthSessionResponse>;
   requestPasswordRecovery: (email: string, redirectTo?: string) => Promise<string>;
   acceptInvitation: (token: string) => Promise<WorkspaceMembershipApi>;
+  acceptActivation: (token: string) => Promise<WorkspaceMembershipApi>;
   selectWorkspace: (businessId: string) => Promise<void>;
   signOut: () => Promise<void>;
   enterDemoMode: () => void;
@@ -69,6 +77,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [activeWorkspace, setActiveWorkspace] =
     useState<WorkspaceMembershipApi | null>(null);
   const [memberships, setMemberships] = useState<WorkspaceMembershipApi[]>([]);
+  const [isPlatformCeo, setIsPlatformCeo] = useState<boolean>(false);
+  const [accountState, setAccountState] = useState<"active" | "suspended">("active");
+  const [aal, setAal] = useState<string>("aal1");
+  const [mfaVerified, setMfaVerified] = useState<boolean>(false);
+  const [hasPendingApplication, setHasPendingApplication] = useState<boolean>(false);
+  const [hasActivationPending, setHasActivationPending] = useState<boolean>(false);
+  const [recommendedDestination, setRecommendedDestination] = useState<string>("/");
   const [selectedBusinessId, setSelectedBusinessId] = useState<string | null>(() =>
     getSelectedBusinessId()
   );
@@ -86,6 +101,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
     setActiveWorkspace(null);
     setMemberships([]);
+    setIsPlatformCeo(false);
+    setAccountState("active");
+    setAal("aal1");
+    setMfaVerified(false);
+    setHasPendingApplication(false);
+    setHasActivationPending(false);
+    setRecommendedDestination("/");
     setStatus("unauthenticated");
   }, []);
 
@@ -161,6 +183,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setUser(me.user);
       setMemberships(me.memberships);
       setActiveWorkspace(me.active_workspace);
+      setIsPlatformCeo(Boolean(me.is_platform_ceo));
+      setAccountState(me.account_state ?? "active");
+      setAal(me.aal ?? "aal1");
+      setMfaVerified(Boolean(me.mfa_verified));
+      setHasPendingApplication(Boolean(me.has_pending_application));
+      setHasActivationPending(Boolean(me.has_activation_pending));
+      setRecommendedDestination(me.recommended_destination ?? "/");
       if (me.active_workspace) {
         persistBusinessPreference(me.active_workspace.business_id);
       } else {
@@ -181,6 +210,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setUser(fallbackMe.user);
           setMemberships(fallbackMe.memberships);
           setActiveWorkspace(fallbackMe.active_workspace);
+          setIsPlatformCeo(Boolean(fallbackMe.is_platform_ceo));
+          setAccountState(fallbackMe.account_state ?? "active");
+          setAal(fallbackMe.aal ?? "aal1");
+          setMfaVerified(Boolean(fallbackMe.mfa_verified));
+          setHasPendingApplication(Boolean(fallbackMe.has_pending_application));
+          setHasActivationPending(Boolean(fallbackMe.has_activation_pending));
+          setRecommendedDestination(fallbackMe.recommended_destination ?? "/");
           if (fallbackMe.active_workspace) {
             persistBusinessPreference(fallbackMe.active_workspace.business_id);
           }
@@ -266,7 +302,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [clearClientAuth, isDemoMode, refreshAuthSession]);
 
   const login = useCallback(
-    async (email: string, password: string): Promise<AuthSessionResponse> => {
+    async (
+      email: string,
+      password: string
+    ): Promise<AuthSessionResponse & { me?: MeResponse | null }> => {
       setError(null);
       const res = await apiFetch<AuthSessionResponse>("/auth/login", {
         method: "POST",
@@ -279,9 +318,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setMemberships(res.memberships);
       setActiveWorkspace(res.workspace);
       setStatus("authenticated");
-      return res;
+      const me = await refreshAuthSession().catch(() => null);
+      return { ...res, me };
     },
-    [persistBusinessPreference, syncSupabaseSession]
+    [persistBusinessPreference, refreshAuthSession, syncSupabaseSession]
   );
 
   const register = useCallback(
@@ -330,6 +370,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           body: JSON.stringify({ token: token.trim() }),
         }
       );
+      persistBusinessPreference(membership.business_id);
+      await refreshAuthSession();
+      return membership;
+    },
+    [persistBusinessPreference, refreshAuthSession]
+  );
+
+  const acceptActivation = useCallback(
+    async (token: string): Promise<WorkspaceMembershipApi> => {
+      const membership = await apiFetch<WorkspaceMembershipApi>("/activations/accept", {
+        method: "POST",
+        body: JSON.stringify({ token: token.trim() }),
+      });
       persistBusinessPreference(membership.business_id);
       await refreshAuthSession();
       return membership;
@@ -391,12 +444,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       activeWorkspace,
       memberships,
       selectedBusinessId,
+      isPlatformCeo,
+      accountState,
+      aal,
+      mfaVerified,
+      hasPendingApplication,
+      hasActivationPending,
+      recommendedDestination,
       error,
       refreshAuthSession,
       login,
       register,
       requestPasswordRecovery,
       acceptInvitation,
+      acceptActivation,
       selectWorkspace,
       signOut,
       enterDemoMode,
@@ -410,12 +471,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       activeWorkspace,
       memberships,
       selectedBusinessId,
+      isPlatformCeo,
+      accountState,
+      aal,
+      mfaVerified,
+      hasPendingApplication,
+      hasActivationPending,
+      recommendedDestination,
       error,
       refreshAuthSession,
       login,
       register,
       requestPasswordRecovery,
       acceptInvitation,
+      acceptActivation,
       selectWorkspace,
       signOut,
       enterDemoMode,

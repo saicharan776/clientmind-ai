@@ -9,6 +9,7 @@ from fastapi import HTTPException
 from pypdf import PdfWriter
 
 from app.api.v1.activity import extract, Scope, activity, Entry, Task, sync
+from tests.fakes import register_and_approve_workspace
 from tests.test_memory import memory_env, _headers
 
 
@@ -58,9 +59,9 @@ def test_portal_view_and_writes():
 
 
 def test_activity_flow(memory_env):
-    http, _, repo, gateway = memory_env
-    reg = http.post("/api/v1/auth/register", json=dict(email="test@studio.ai",
-        password="TestPass123!", full_name="Test Owner", business_name="Studio")).json()
+    http, auth, repo, gateway = memory_env
+    reg = register_and_approve_workspace(http, auth, repo, email="test@studio.ai",
+        password="TestPass123!", full_name="Test Owner", business_name="Studio")
     headers = _headers(reg["access_token"], reg["workspace"]["business_id"])
     cid = http.post("/api/v1/clients", headers=headers, json={"name":"Test"}).json()["id"]
     path = "/api/v1/clients/" + cid

@@ -18,7 +18,7 @@ from app.database.supabase_client import SupabaseWorkspaceRepository
 from app.main import create_application
 from app.schemas.business import ClientCreateRequest
 from app.services.hindsight_service import MemoryService, provision_bank_for_new_business
-from tests.fakes import FakeHindsightGateway, InMemoryAuthGateway, InMemoryWorkspaceRepository, TEST_JWT_SECRET
+from tests.fakes import FakeHindsightGateway, InMemoryAuthGateway, InMemoryWorkspaceRepository, TEST_JWT_SECRET, register_and_approve_workspace
 from tests.test_memory import _headers
 
 DB = Path(__file__).resolve().parents[2] / "database"
@@ -107,15 +107,15 @@ def test_owner_creation_leaves_inviter_null_and_invite_keeps_inviter(monkeypatch
     )
 
     with TestClient(test_app) as http:
-        reg = http.post(
-            "/api/v1/auth/register",
-            json={
-                "email": "owner@studio.io",
-                "password": "Password123!",
-                "full_name": "Initial Owner",
-                "business_name": "Studio Zero",
-            },
-        ).json()
+        reg = register_and_approve_workspace(
+            http,
+            auth,
+            repo,
+            email="owner@studio.io",
+            password="Password123!",
+            full_name="Initial Owner",
+            business_name="Studio Zero",
+        )
         owner_id = reg["user"]["id"]
         biz_id = reg["workspace"]["business_id"]
         tok_owner = reg["access_token"]
@@ -234,15 +234,15 @@ def test_document_upload_deterministic_path_orphan_reconcile_and_cleanup() -> No
     )
 
     with TestClient(test_app) as http:
-        reg = http.post(
-            "/api/v1/auth/register",
-            json={
-                "email": "docs@studio.io",
-                "password": "Password123!",
-                "full_name": "Docs Owner",
-                "business_name": "Docs Studio",
-            },
-        ).json()
+        reg = register_and_approve_workspace(
+            http,
+            auth,
+            repo,
+            email="docs@studio.io",
+            password="Password123!",
+            full_name="Docs Owner",
+            business_name="Docs Studio",
+        )
         headers = _headers(reg["access_token"], reg["workspace"]["business_id"])
         cid = http.post("/api/v1/clients", headers=headers, json={"name": "Doc Client"}).json()["id"]
 

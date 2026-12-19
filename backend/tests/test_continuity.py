@@ -2,15 +2,21 @@ from fastapi.testclient import TestClient
 
 from app.api.v1 import activity
 from tests.browser_fixture import LocalModel, fixture
+from tests.fakes import register_and_approve_workspace
 
 
 def test_offline_client_workflow(monkeypatch):
     monkeypatch.setattr(activity, "AsyncGroq", LocalModel)
     LocalModel.calls.clear()
-    with TestClient(fixture()) as http:
-        account = http.post("/api/v1/auth/register", json=dict(
+    app = fixture()
+    from app.api.deps import get_auth_gateway, get_workspace_repo
+    auth = app.dependency_overrides[get_auth_gateway]()
+    repo = app.dependency_overrides[get_workspace_repo]()
+    with TestClient(app) as http:
+        account = register_and_approve_workspace(
+            http, auth, repo,
             email="offline@example.org", password="TestOwner123!", full_name="Test Owner",
-            business_name="Mock Studio")).json()
+            business_name="Mock Studio")
         http.headers["Authorization"] = "Bearer " + account["access_token"]
         http.headers["X-Business-Id"] = account["workspace"]["business_id"]
 

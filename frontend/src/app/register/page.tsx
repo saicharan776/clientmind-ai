@@ -16,8 +16,12 @@ export default function RegisterPage() {
   const [businessName, setBusinessName] = useState("");
   const [industry, setIndustry] = useState("");
   const [email, setEmail] = useState("");
+  const [contactEmail, setContactEmail] = useState("");
+  const [contactPhone, setContactPhone] = useState("");
+  const [description, setDescription] = useState("");
   const [show, setShow] = useState(false);
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [confirmEmailNote, setConfirmEmailNote] = useState("");
@@ -36,11 +40,13 @@ export default function RegisterPage() {
         name: businessName.trim(),
         industry: industry.trim() || "Digital Agency",
       });
-      pushToast(
-        `Updated local demo workspace "${businessName}" for ${fullName}`,
-        "emerald"
-      );
+      pushToast(`Updated local demo workspace "${businessName}" for ${fullName}`, "emerald");
       router.push("/");
+      return;
+    }
+
+    if (password !== confirmPassword) {
+      setError("Password and confirm password do not match.");
       return;
     }
 
@@ -52,23 +58,23 @@ export default function RegisterPage() {
         industry: industry.trim() || null,
         email: email.trim(),
         password,
+        contact_email: contactEmail.trim() || email.trim(),
+        contact_phone: contactPhone.trim() || null,
+        description: description.trim() || null,
       });
       if (res.requires_email_confirmation || !res.access_token) {
         setConfirmEmailNote(
-          `Workspace "${res.workspace?.business_name ?? businessName}" created. Check ${res.user.email} to confirm your email before signing in.`
+          `Company application submitted for "${businessName.trim()}". Confirm ${res.user.email} via your inbox link, then sign in to track CEO review and activation.`
         );
         return;
       }
-      pushToast(
-        `Created workspace "${res.workspace?.business_name ?? businessName}"`,
-        "emerald"
-      );
-      router.push("/");
+      pushToast(`Application submitted for "${businessName.trim()}"`, "emerald");
+      router.push("/applications");
     } catch (err) {
       setError(
         err instanceof Error
           ? err.message
-          : "Unable to create workspace with these details."
+          : "Unable to submit company application with these details."
       );
     } finally {
       setBusy(false);
@@ -76,16 +82,17 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="mx-auto max-w-md rounded-3xl border border-slate-200 bg-white p-8 shadow-xl">
+    <div className="mx-auto max-w-lg rounded-3xl border border-slate-200 bg-white p-8 shadow-xl">
       <div className="flex items-center gap-2 text-indigo-600">
         <Building2 className="h-5 w-5" />
         <span className="text-xs font-bold uppercase tracking-wider">
-          New Tenant Workspace
+          Company Application
         </span>
       </div>
-      <h1 className="mt-2 text-xl font-bold text-slate-900">Create Business Workspace</h1>
+      <h1 className="mt-2 text-xl font-bold text-slate-900">Apply for a Company Workspace</h1>
       <p className="mt-1 text-xs text-slate-500">
-        Create a private workspace for your business and manage its clients as the owner.
+        New companies undergo email verification, Platform CEO review, and founder activation
+        before provisioning an isolated workspace.
       </p>
 
       {error ? (
@@ -116,77 +123,133 @@ export default function RegisterPage() {
       ) : null}
 
       <form onSubmit={(e) => void handleSubmit(e)} className="mt-6 space-y-4">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="block text-xs font-semibold text-slate-700">
+            Applicant Full Name
+            <input
+              required
+              minLength={2}
+              maxLength={120}
+              autoComplete="name"
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
+              placeholder="Alex Rivera"
+              className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+            />
+          </label>
+          <label className="block text-xs font-semibold text-slate-700">
+            Work Email
+            <input
+              type="email"
+              required
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="alex@agency.com"
+              className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+            />
+          </label>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="block text-xs font-semibold text-slate-700">
+            Company Name
+            <input
+              required
+              minLength={2}
+              maxLength={120}
+              value={businessName}
+              onChange={(e) => setBusinessName(e.target.value)}
+              placeholder="PixelCraft Digital Studio"
+              className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+            />
+          </label>
+          <label className="block text-xs font-semibold text-slate-700">
+            Industry
+            <input
+              maxLength={100}
+              value={industry}
+              onChange={(e) => setIndustry(e.target.value)}
+              placeholder="Digital & AI Agency"
+              className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+            />
+          </label>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="block text-xs font-semibold text-slate-700">
+            Company Contact Email
+            <input
+              type="email"
+              value={contactEmail}
+              onChange={(e) => setContactEmail(e.target.value)}
+              placeholder="ops@agency.com"
+              className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+            />
+          </label>
+          <label className="block text-xs font-semibold text-slate-700">
+            Company Phone (optional)
+            <input
+              maxLength={40}
+              value={contactPhone}
+              onChange={(e) => setContactPhone(e.target.value)}
+              placeholder="+1 555-0100"
+              className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+            />
+          </label>
+        </div>
+
         <label className="block text-xs font-semibold text-slate-700">
-          Full Name
-          <input
-            required
-            minLength={2}
-            maxLength={120}
-            autoComplete="name"
-            value={fullName}
-            onChange={(e) => setFullName(e.target.value)}
-            placeholder="Alex Rivera"
-            className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+          Company Description
+          <textarea
+            rows={2}
+            maxLength={2000}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="Briefly describe your services and intended client workflow."
+            className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
           />
         </label>
-        <label className="block text-xs font-semibold text-slate-700">
-          Business Name
-          <input
-            required
-            minLength={2}
-            maxLength={120}
-            value={businessName}
-            onChange={(e) => setBusinessName(e.target.value)}
-            placeholder="PixelCraft Digital Studio"
-            className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
-          />
-        </label>
-        <label className="block text-xs font-semibold text-slate-700">
-          Industry (optional)
-          <input
-            maxLength={100}
-            value={industry}
-            onChange={(e) => setIndustry(e.target.value)}
-            placeholder="Digital & AI Agency"
-            className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
-          />
-        </label>
-        <label className="block text-xs font-semibold text-slate-700">
-          Work Email
-          <input
-            type="email"
-            required
-            autoComplete="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="alex@agency.com"
-            className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
-          />
-        </label>
-        <div>
-          <div className="flex items-center justify-between">
-            <label htmlFor="register-password" className="block text-xs font-semibold text-slate-700">
-              Password (minimum 8 characters)
-            </label>
-            <button
-              type="button"
-              className="text-xs font-medium text-indigo-700 hover:underline"
-              onClick={() => setShow(!show)}
-            >
-              {show ? "Hide" : "Show"} password
-            </button>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <div className="flex items-center justify-between">
+              <label htmlFor="register-password" className="block text-xs font-semibold text-slate-700">
+                Password (8+ chars)
+              </label>
+              <button
+                type="button"
+                className="text-xs font-medium text-indigo-700 hover:underline"
+                onClick={() => setShow(!show)}
+              >
+                {show ? "Hide" : "Show"}
+              </button>
+            </div>
+            <input
+              id="register-password"
+              type={show ? "text" : "password"}
+              minLength={8}
+              maxLength={128}
+              required
+              autoComplete="new-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+            />
           </div>
-          <input
-            id="register-password"
-            type={show ? "text" : "password"}
-            minLength={8}
-            maxLength={128}
-            required
-            autoComplete="new-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
-          />
+          <label className="block text-xs font-semibold text-slate-700">
+            Confirm Password
+            <input
+              type={show ? "text" : "password"}
+              minLength={8}
+              maxLength={128}
+              required
+              autoComplete="new-password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+            />
+          </label>
         </div>
 
         <button
@@ -194,13 +257,13 @@ export default function RegisterPage() {
           disabled={busy}
           className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 py-2.5 text-sm font-semibold text-white shadow-sm disabled:opacity-50"
         >
-          {busy ? "Provisioning workspace..." : "Create Workspace"}
+          {busy ? "Submitting application..." : "Submit Company Application"}
           <ArrowRight className="h-4 w-4" />
         </button>
       </form>
 
       <p className="mt-5 text-center text-xs text-slate-500">
-        Already have a workspace?{" "}
+        Already have a workspace or pending application?{" "}
         <Link href="/login" className="font-semibold text-indigo-600 hover:underline">
           Sign in
         </Link>

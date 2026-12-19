@@ -5,9 +5,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from app.api.deps import (
     authorize_client_access,
     get_memory_service,
-    get_workspace_context,
     get_workspace_repo,
-    require_roles,
+    require_capability,
 )
 from app.database.repository import WorkspaceRepository
 from app.schemas.auth import WorkspaceContext
@@ -20,7 +19,7 @@ router = APIRouter(prefix="/clients", tags=["Clients"])
 
 @router.get("", response_model=list[ClientResponse], summary="List role-scoped clients")
 async def list_clients(
-    ctx: WorkspaceContext = Depends(get_workspace_context),
+    ctx: WorkspaceContext = Depends(require_capability("clients", allow_employee=True, allow_client=True)),
     repo: WorkspaceRepository = Depends(get_workspace_repo),
 ) -> list[ClientResponse]:
     """Return clients permitted for the caller's role in the active business."""
@@ -31,19 +30,19 @@ async def list_clients(
     "",
     response_model=ClientResponse,
     status_code=status.HTTP_201_CREATED,
-    summary="Create a client (owner or employee)",
+    summary="Create a client (owner, admin with clients capability, or employee)",
 )
 async def create_client(
     payload: ClientCreateRequest,
-    ctx: WorkspaceContext = Depends(require_roles("owner", "employee")),
+    ctx: WorkspaceContext = Depends(require_capability("clients", allow_employee=True)),
     repo: WorkspaceRepository = Depends(get_workspace_repo),
 ) -> ClientResponse:
-    """Create a client inside the active business; employees are auto-assigned."""
+    """Create a client inside the active business; standard employees are auto-assigned."""
     return repo.create_client(
         business_id=ctx.business_id,
         created_by=ctx.user_id,
         payload=payload,
-        auto_assign_creator=(ctx.role == "employee"),
+        auto_assign_creator=(ctx.access_kind == "employee"),
     )
 
 
@@ -58,11 +57,11 @@ async def get_client(
 @router.delete(
     "/{client_id}",
     response_model=ClientArchiveResponse,
-    summary="Archive (soft-delete) a client within the business (owner only)",
+    summary="Archive (soft-delete) a client within the business (admin with clients capability)",
 )
 async def delete_client(
     client_id: UUID,
-    ctx: WorkspaceContext = Depends(require_roles("owner")),
+    ctx: WorkspaceContext = Depends(require_capability("clients")),
     repo: WorkspaceRepository = Depends(get_workspace_repo),
 ) -> ClientArchiveResponse:
     """Soft-delete a client, revoke pending portal invites, and remove staff assignments."""
@@ -84,7 +83,7 @@ async def list_client_memories(
     client_id: UUID,
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
-    ctx: WorkspaceContext = Depends(get_workspace_context),
+    ctx: WorkspaceContext = Depends(require_capability("ai", allow_employee=True, allow_client=True)),
     memory_service: MemoryService = Depends(get_memory_service),
 ) -> ClientMemoryListResponse:
     """List retained Hindsight memories strictly scoped to the authorized client."""

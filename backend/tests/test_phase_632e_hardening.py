@@ -26,6 +26,8 @@ from tests.fakes import (
     InMemoryAuthGateway,
     InMemoryWorkspaceRepository,
     TEST_JWT_SECRET,
+    mint_test_jwt,
+    submit_and_approve_company,
 )
 from tests.test_phase_632a_apis import _headers, _setup_workspace_roles
 from tests.test_phase_632c_remediation import _StatefulPostgrestDB, _supabase_repo
@@ -70,11 +72,13 @@ def test_portal_user_multiple_businesses_isolation(api_env) -> None:
     p_tok = portal_login["access_token"]
     portal_uid = portal_login["user"]["id"]
 
-    b_own = client.post(
-        "/api/v1/businesses",
-        headers=_headers(p_tok),
-        json={"name": "Portal Own Studio"},
-    ).json()
+    b_own = submit_and_approve_company(
+        client,
+        auth,
+        repo,
+        applicant_token=p_tok,
+        business_name="Portal Own Studio",
+    )
     b_own_id = b_own["id"]
     own_client = client.post(
         "/api/v1/clients",

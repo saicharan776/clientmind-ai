@@ -32,9 +32,12 @@ class Scope:
         self.keys = dict(business_id=str(ctx.business_id), client_id=str(client.id))
         self.user = str(ctx.user_id)
 
-    def staff(self):
+    def staff(self, cap=None):
         if self.ctx.role == "client":
             raise HTTPException(403, "Staff access required")
+        if cap and self.ctx.access_kind == "admin" and not self.ctx.is_founder:
+            if cap not in self.ctx.capabilities:
+                raise HTTPException(403, f"Delegated admin lacks required '{cap}' capability")
 
     def table(self, name):
         return self.repo._db.table(name)
@@ -46,8 +49,15 @@ class Scope:
         q = q.eq("business_id", self.keys["business_id"])
         return q.eq("id" if name == "clients" else "client_id", self.keys["client_id"])
 
+    def check_publication(self, shared):
+        if shared and self.ctx.role != "owner" and (
+            self.ctx.access_kind != "admin" or "publish" not in self.ctx.capabilities
+        ):
+            raise HTTPException(403, "Client publication requires publish permission")
+
     def insert(self, name, **data):
         self.staff()
+        self.check_publication(data.get("is_shared_with_client"))
         return self.table(name).insert({**data, **self.keys}).execute().data[0]
 
 
@@ -65,7 +75,7 @@ class Profile(ClientCreateRequest):
 
 @router.patch("")
 def edit(profile: Profile, s=Depends(Scope)):
-    s.staff()
+    s.staff("clients")
     if s.client.deleted_at is not None or s.client.status == "archived":
         raise HTTPException(409, "Archived clients cannot be modified")
     q = s.query("clients", profile.model_dump(mode="json"))
@@ -203,14 +213,17 @@ def progress(item: UUID, status: Literal["pending", "in_progress", "completed", 
 
 @router.post("/commitments/{commitment_id}/approval")
 def approve_commitment(commitment_id: UUID, payload: CommitmentApprovalRequest, s=Depends(Scope)):
-    """Owner-only conditional approval or rejection for commitments requiring approval.
+    """Founder or delegated admin (review capability) approval or rejection.
 
     Under the existing schema, ``approve`` sets ``status='approved'`` and ``reject`` sets
-    ``status='cancelled'``, while storing the reviewing owner in ``approved_by`` and
+    ``status='cancelled'``, while storing the reviewing admin in ``approved_by`` and
     decision timestamp in ``approved_at`` for both outcomes.
     """
-    if s.ctx.role != "owner":
-        raise HTTPException(403, "Owner access required to approve commitments")
+    is_reviewer = s.ctx.is_founder or s.ctx.role == "owner" or (
+        s.ctx.access_kind == "admin" and "review" in s.ctx.capabilities
+    )
+    if not is_reviewer:
+        raise HTTPException(403, "Admin review access required to approve commitments")
     new_status = "approved" if payload.decision == "approve" else "cancelled"
     now_iso = datetime.now(timezone.utc).isoformat()
     try:
@@ -294,7 +307,7 @@ def extract(kind, data):
 
 @router.post("/documents")
 def upload(file: UploadFile, s=Depends(Scope)):
-    s.staff()
+    s.staff("documents")
     data = file.file.read(5000001)
     if len(data) > 5000000:
         raise HTTPException(413, "Maximum upload is 5 MB")
@@ -343,7 +356,8 @@ def upload(file: UploadFile, s=Depends(Scope)):
 
 @router.post("/documents/{item}/approve")
 async def approve(item: UUID, entry: Entry, s=Depends(Scope), gateway=Depends(get_optional_hindsight_gateway)):
-    s.staff()
+    s.staff("documents")
+    s.check_publication(entry.is_shared_with_client)
     row = one(s.repo._db.rpc("approve_client_document", dict(p_business=str(s.ctx.business_id),
               p_client=str(s.client.id), p_actor=s.user, p_doc=str(item), p_content=entry.content,
               p_share=entry.is_shared_with_client)))
@@ -431,7 +445,7 @@ class Question(BaseModel):
 @router.post("/ask")
 async def ask(data: Question, s=Depends(Scope), gateway=Depends(get_optional_hindsight_gateway),
               settings=Depends(get_settings)):
-    s.staff()
+    s.staff("ai")
     if not settings.groq_configured:
         raise HTTPException(503, "Configure Groq to use the assistant")
     prior = (s.query("ai_sessions").eq("user_id", s.user)

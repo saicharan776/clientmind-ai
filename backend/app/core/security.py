@@ -35,6 +35,10 @@ class TokenUser(BaseModel):
     user_id: UUID
     email: str
     full_name: str
+    aal: str = "aal1"
+    amr: list[str] = []
+    session_id: str | None = None
+    issued_at: int | None = None
     raw_claims: dict[str, Any] = {}
 
 
@@ -122,10 +126,26 @@ def verify_supabase_jwt(token: str, settings: Settings) -> TokenUser:
 
         user_meta = claims.get("user_metadata") or {}
         full_name = str(user_meta.get("full_name") or email.split("@", 1)[0])
+        aal = str(claims.get("aal") or "aal1")
+        raw_amr = claims.get("amr") or []
+        amr_methods: list[str] = []
+        if isinstance(raw_amr, list):
+            for entry in raw_amr:
+                if isinstance(entry, str):
+                    amr_methods.append(entry)
+                elif isinstance(entry, dict) and entry.get("method"):
+                    amr_methods.append(str(entry["method"]))
+        raw_iat = claims.get("iat")
+        issued_at = int(raw_iat) if isinstance(raw_iat, (int, float)) else None
+        session_id = str(claims.get("session_id")) if claims.get("session_id") else None
         return TokenUser(
             user_id=UUID(str(sub)),
             email=str(email).lower(),
             full_name=full_name,
+            aal=aal,
+            amr=amr_methods,
+            session_id=session_id,
+            issued_at=issued_at,
             raw_claims=claims,
         )
     except HTTPException:
@@ -147,3 +167,16 @@ def verify_supabase_jwt(token: str, settings: Settings) -> TokenUser:
             detail="Invalid or expired authentication token",
             headers={"WWW-Authenticate": "Bearer"},
         ) from exc
+
+
+def recent_mfa(user: TokenUser, window: int = 900) -> bool:
+    import time
+    if user.aal != "aal2":
+        return False
+    methods = user.raw_claims.get("amr")
+    return isinstance(methods, list) and any(
+        isinstance(item, dict) and item.get("method") in ("totp", "mfa/totp")
+        and isinstance(item.get("timestamp"), (int, float))
+        and -30 <= time.time() - item["timestamp"] < window
+        for item in methods
+    )

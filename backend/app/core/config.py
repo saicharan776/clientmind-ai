@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     APP_VERSION: str = "0.1.0"
     BREVO_API_KEY: str = Field(default="", repr=False)
     INVITE_SENDER: str = ""
+    QA_EMAIL_ALLOWLIST: str = ""
+    DELIVERY_ENABLED: bool = False
     INVITE_ORIGIN: str = "https://clientmind-ai.vercel.app"
     API_V1_PREFIX: str = "/api/v1"
     LOG_LEVEL: str = "INFO"
@@ -41,6 +43,14 @@ class Settings(BaseSettings):
     # Hindsight Cloud
     HINDSIGHT_BASE_URL: str = "https://api.hindsight.vectorize.io"
     HINDSIGHT_API_KEY: str = Field(default="", repr=False)
+
+    # Platform CEO Governance
+    CEO_REQUIRE_MFA: bool = False
+    CEO_SESSION_MAX_AGE_SECONDS: int = 28800
+
+    def model_post_init(self, __context: object) -> None:
+        if self.APP_ENV != "test":
+            self.CEO_REQUIRE_MFA = True
 
     @field_validator("CORS_ORIGINS", mode="before")
     @classmethod

@@ -14,6 +14,11 @@ import {
   UserCog,
   Globe,
   Settings,
+  Shield,
+  ClipboardList,
+  BarChart3,
+  FolderKanban,
+  Activity,
   X,
   LogIn,
   LogOut,
@@ -32,6 +37,24 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { href: "/", label: "Overview", icon: LayoutDashboard, roles: ["owner", "employee"] },
   { href: "/clients", label: "Clients", icon: Users, roles: ["owner", "employee"] },
+  {
+    href: "/projects",
+    label: "Projects",
+    icon: FolderKanban,
+    roles: ["owner", "employee", "client"],
+  },
+  {
+    href: "/inbox",
+    label: "Inbox & Alerts",
+    icon: MessageSquareText,
+    roles: ["owner", "employee", "client"],
+  },
+  {
+    href: "/analytics",
+    label: "Analytics",
+    icon: BarChart3,
+    roles: ["owner", "employee", "client"],
+  },
   {
     href: "/interactions",
     label: "Interactions",
@@ -74,6 +97,22 @@ const NAV_ITEMS: NavItem[] = [
   },
 ];
 
+const PLATFORM_NAV_ITEMS: Array<{
+  href: string;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}> = [
+  { href: "/platform", label: "CEO Overview", icon: LayoutDashboard },
+  { href: "/platform/companies", label: "Companies", icon: Globe },
+  { href: "/platform/applications", label: "Applications", icon: ClipboardList },
+  { href: "/platform/users", label: "Platform Users", icon: Users },
+  { href: "/platform/projects", label: "Projects", icon: FolderKanban },
+  { href: "/platform/analytics", label: "Analytics", icon: BarChart3 },
+  { href: "/platform/insights", label: "AI & Risks", icon: Sparkles },
+  { href: "/platform/audit", label: "Audit Log", icon: Activity },
+  { href: "/platform/settings", label: "CEO Security", icon: Shield },
+];
+
 export function Sidebar({
   mobileOpen,
   onCloseMobile,
@@ -97,15 +136,29 @@ export function Sidebar({
     return () => dialog.close();
   }, [mobileOpen]);
 
-  const items = NAV_ITEMS.filter((item) => {
-    if (!auth.isDemoMode) {
-      const role = auth.activeWorkspace?.role;
-      if (!role) return false;
-      if (item.href === "/team") return role === "owner";
-      return item.roles.includes(role);
-    }
-    return item.roles.includes(activeRole);
-  });
+  const inPlatformPortal =
+    !auth.isDemoMode &&
+    auth.isPlatformCeo &&
+    (pathname === "/platform" || pathname.startsWith("/platform/") || !auth.activeWorkspace);
+
+  const items: NavItem[] = inPlatformPortal
+    ? PLATFORM_NAV_ITEMS.map((item) => ({ ...item, roles: ["owner"] }))
+    : NAV_ITEMS.filter((item) => {
+        if (!auth.isDemoMode) {
+          const ws = auth.activeWorkspace;
+          const role = ws?.role;
+          if (!role) return false;
+          if (item.href === "/team") {
+            return (
+              role === "owner" ||
+              Boolean(ws?.is_founder) ||
+              (ws?.access_kind === "admin" && Boolean(ws?.capabilities?.includes("team")))
+            );
+          }
+          return item.roles.includes(role);
+        }
+        return item.roles.includes(activeRole);
+      });
 
   const navContent = (
     <div className="flex h-full flex-col bg-[#20243A] text-slate-200">
@@ -137,12 +190,16 @@ export function Sidebar({
         <div className="rounded-xl border border-slate-800 bg-slate-900/90 p-3">
           <div className="flex items-center justify-between gap-2">
             <span className="truncate text-xs font-semibold text-white">
-              {workspace.name || "ClientMind AI"}
+              {inPlatformPortal ? "Platform CEO Authority" : workspace.name || "ClientMind AI"}
             </span>
             <span className="inline-flex h-2 w-2 shrink-0 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]" />
           </div>
           <p className="mt-1 truncate font-mono text-[10px] text-slate-400">
-            {auth.isDemoMode ? "Demo workspace" : "Supabase memory"}
+            {inPlatformPortal
+              ? "Global Oversight & Audit"
+              : auth.isDemoMode
+                ? "Demo workspace"
+                : "Supabase memory"}
           </p>
         </div>
       </div>
@@ -151,8 +208,8 @@ export function Sidebar({
         {items.map((item) => {
           const Icon = item.icon;
           const isActive =
-            item.href === "/"
-              ? pathname === "/"
+            item.href === "/" || item.href === "/platform"
+              ? pathname === item.href
               : pathname === item.href || pathname.startsWith(`${item.href}/`);
 
           return (

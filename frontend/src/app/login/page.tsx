@@ -49,6 +49,8 @@ function LoginFormContent() {
       pushToast(`Signed in as ${session.user.full_name}`, "emerald");
       if (nextPath !== "/") {
         router.push(nextPath);
+      } else if (session.me?.recommended_destination) {
+        router.push(session.me.recommended_destination);
       } else if (session.workspace?.role === "client") {
         router.push("/portal");
       } else {
@@ -72,22 +74,23 @@ function LoginFormContent() {
             ClientMind AI
           </span>
           <h1 className="mt-4 text-2xl font-bold tracking-tight">
-            Your client directory and workspace dashboard.
+            Enterprise client delivery &amp; long-term relationship memory.
           </h1>
           <p className="mt-3 text-sm text-indigo-100/80">
-            Find clients, review their profiles, and keep contact details up to date.
+            Track client conversations, milestones, approvals, and deliverables in one secure,
+            role-isolated workspace.
           </p>
         </div>
 
         <div className="mt-8 space-y-2.5 rounded-2xl bg-white/10 p-4 text-xs text-indigo-100">
           <p className="flex items-center gap-2 font-semibold text-white">
             <ShieldCheck className="h-4 w-4 text-emerald-300" />
-            {auth.isDemoMode ? "Explicit Demo Mode Active" : "Supabase + FastAPI Authentication"}
+            {auth.isDemoMode ? "Explicit Demo Mode Active" : "Role-Scoped Workspace Security"}
           </p>
           <p>
             {auth.isDemoMode
-              ? "Running against isolated browser demo fixtures. Exit demo mode to connect to FastAPI."
-              : "Sessions are verified by FastAPI JWT checks and scoped to your authorized business workspace."}
+              ? "Running against isolated browser demo fixtures. Exit demo mode to sign in to your live workspace."
+              : "Workspaces, projects, and client portals enforce strict company boundaries and approval controls."}
           </p>
         </div>
       </div>
@@ -202,12 +205,15 @@ function LoginFormContent() {
           <Link href="/forgot-password" className="hover:text-indigo-600 hover:underline">
             Forgot password?
           </Link>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <Link href="/accept-invite" className="hover:text-indigo-600 hover:underline">
               Accept invite
             </Link>
+            <Link href="/register-member" className="hover:text-indigo-600 hover:underline">
+              Join company
+            </Link>
             <Link href="/register" className="font-semibold text-indigo-600 hover:underline">
-              Create business workspace
+              Register company
             </Link>
           </div>
         </div>

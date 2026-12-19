@@ -2,9 +2,11 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Brain, Building2, LogOut, Menu, Shield, Sparkles } from "lucide-react";
+import { Bell, Brain, Building2, LogOut, Menu, Shield, Sparkles } from "lucide-react";
+import { useEffect, useState } from "react";
 import { useAuthSession } from "@/hooks/useAuthSession";
 import { useClientMind } from "@/hooks/useClientMindStore";
+import { fetchNotificationsApi } from "@/lib/api/communication";
 import { Badge } from "@/components/ui/Badge";
 
 export function TopBar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
@@ -12,6 +14,25 @@ export function TopBar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
   const auth = useAuthSession();
   const { team, activeUser, switchActiveUser, visibleClients, visibleMemories } =
     useClientMind();
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  useEffect(() => {
+    if (auth.isDemoMode || auth.status !== "authenticated" || !auth.activeWorkspace) {
+      setUnreadCount(0);
+      return;
+    }
+    let active = true;
+    void fetchNotificationsApi()
+      .then((res) => {
+        if (active) setUnreadCount(res.unread_count);
+      })
+      .catch(() => {
+        /* keep bell clean */
+      });
+    return () => {
+      active = false;
+    };
+  }, [auth.isDemoMode, auth.status, auth.activeWorkspace]);
 
   async function handleSignOut() {
     await auth.signOut();
@@ -50,15 +71,38 @@ export function TopBar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
               Supabase memory
             </Badge>
             <Badge variant="indigo">
-              {(auth.activeWorkspace?.role ?? "member").toUpperCase()} ·{" "}
-              {auth.user?.email ?? ""}
+              {auth.isPlatformCeo
+                ? `PLATFORM CEO · ${auth.user?.email ?? ""}`
+                : `${(auth.activeWorkspace?.role ?? "member").toUpperCase()} · ${auth.user?.email ?? ""}`}
             </Badge>
           </div>
         )}
       </div>
 
       <div className="flex items-center gap-3">
-        {activeUser.role !== "client" ? (
+        {!auth.isDemoMode && auth.activeWorkspace ? (
+          <Link
+            href="/inbox"
+            aria-label="Open notifications and project inbox"
+            className="relative inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            <Bell className="h-3.5 w-3.5 text-indigo-600" />
+            {unreadCount > 0 ? (
+              <span className="rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                {unreadCount}
+              </span>
+            ) : null}
+          </Link>
+        ) : null}
+        {!auth.isDemoMode && auth.isPlatformCeo ? (
+          <Link
+            href="/platform"
+            className="hidden items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 sm:inline-flex"
+          >
+            <Shield className="h-3.5 w-3.5" />
+            CEO Portal
+          </Link>
+        ) : activeUser.role !== "client" ? (
           <Link
             href="/assistant"
             className="hidden items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition-transform hover:-translate-y-0.5 sm:inline-flex"
@@ -105,24 +149,26 @@ export function TopBar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
           </div>
         ) : (
           <div className="flex items-center gap-2">
-            <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/90 px-2.5 py-1.5">
-              <Building2 className="h-3.5 w-3.5 text-indigo-600" />
-              <label htmlFor="workspace-switcher" className="sr-only">
-                Switch active business workspace
-              </label>
-              <select
-                id="workspace-switcher"
-                value={auth.activeWorkspace?.business_id ?? ""}
-                onChange={(e) => void auth.selectWorkspace(e.target.value)}
-                className="min-h-8 max-w-[40vw] bg-transparent text-xs font-semibold text-slate-800 focus:outline-none sm:max-w-[22vw]"
-              >
-                {auth.memberships.map((m) => (
-                  <option key={m.business_id} value={m.business_id}>
-                    {m.business_name} ({m.role.toUpperCase()})
-                  </option>
-                ))}
-              </select>
-            </div>
+            {auth.memberships.length > 0 ? (
+              <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/90 px-2.5 py-1.5">
+                <Building2 className="h-3.5 w-3.5 text-indigo-600" />
+                <label htmlFor="workspace-switcher" className="sr-only">
+                  Switch active business workspace
+                </label>
+                <select
+                  id="workspace-switcher"
+                  value={auth.activeWorkspace?.business_id ?? ""}
+                  onChange={(e) => void auth.selectWorkspace(e.target.value)}
+                  className="min-h-8 max-w-[40vw] bg-transparent text-xs font-semibold text-slate-800 focus:outline-none sm:max-w-[22vw]"
+                >
+                  {auth.memberships.map((m) => (
+                    <option key={m.business_id} value={m.business_id}>
+                      {m.business_name} ({m.role.toUpperCase()})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : null}
             <button
               type="button"
               onClick={() => void handleSignOut()}

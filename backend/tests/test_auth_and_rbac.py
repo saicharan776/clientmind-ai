@@ -12,6 +12,7 @@ from tests.fakes import (
     InMemoryWorkspaceRepository,
     TEST_JWT_SECRET,
     mint_test_jwt,
+    register_and_approve_workspace,
 )
 
 
@@ -54,10 +55,15 @@ def test_email_invite_only_recipient_can_join(isolated_env, monkeypatch):
     settings = app.dependency_overrides[get_settings]()
     settings.BREVO_API_KEY = "test"
     settings.INVITE_SENDER = "sender@example.com"
-    owner = client.post("/api/v1/auth/register", json={
-        "email": "owner@example.com", "password": "Password123!",
-        "full_name": "Owner", "business_name": "Team <Alpha>",
-    }).json()
+    owner = register_and_approve_workspace(
+        client,
+        auth,
+        repo,
+        email="owner@example.com",
+        password="Password123!",
+        full_name="Owner",
+        business_name="Team <Alpha>",
+    )
     headers = _auth_headers(owner["access_token"], owner["workspace"]["business_id"])
     endpoint = "/api/v1/businesses/current/invitations/email"
     payload = {"email": "join@example.com", "role": "employee"}
@@ -130,20 +136,18 @@ def test_jwt_authentication_rejects_missing_invalid_and_expired_tokens(isolated_
 
 
 def test_business_registration_login_and_owner_workspace_isolation(isolated_env) -> None:
-    client, _, repo = isolated_env
+    client, auth, repo = isolated_env
 
-    reg = client.post(
-        "/api/v1/auth/register",
-        json={
-            "email": "owner@alpha.io",
-            "password": "StrongPassword123!",
-            "full_name": "Alpha Owner",
-            "business_name": "Alpha Digital",
-            "industry": "Digital Agency",
-        },
+    reg_body = register_and_approve_workspace(
+        client,
+        auth,
+        repo,
+        email="owner@alpha.io",
+        password="StrongPassword123!",
+        full_name="Alpha Owner",
+        business_name="Alpha Digital",
+        industry="Digital Agency",
     )
-    assert reg.status_code == 201
-    reg_body = reg.json()
     owner_token = reg_body["access_token"]
     biz_id = reg_body["workspace"]["business_id"]
     assert reg_body["workspace"]["role"] == "owner"
@@ -172,15 +176,15 @@ def test_employee_only_accesses_assigned_clients_and_owner_sees_all(isolated_env
     client, auth, repo = isolated_env
 
     # Register Business A Owner
-    owner_reg = client.post(
-        "/api/v1/auth/register",
-        json={
-            "email": "owner@studio-a.com",
-            "password": "Password123!",
-            "full_name": "Owner A",
-            "business_name": "Studio A",
-        },
-    ).json()
+    owner_reg = register_and_approve_workspace(
+        client,
+        auth,
+        repo,
+        email="owner@studio-a.com",
+        password="Password123!",
+        full_name="Owner A",
+        business_name="Studio A",
+    )
     owner_token = owner_reg["access_token"]
     biz_a = owner_reg["workspace"]["business_id"]
 
@@ -283,17 +287,17 @@ def test_employee_only_accesses_assigned_clients_and_owner_sees_all(isolated_env
 
 
 def test_client_role_sees_only_own_redacted_record_and_cannot_mutate(isolated_env) -> None:
-    client, auth, _ = isolated_env
+    client, auth, repo = isolated_env
 
-    owner_reg = client.post(
-        "/api/v1/auth/register",
-        json={
-            "email": "owner@studio-c.com",
-            "password": "Password123!",
-            "full_name": "Owner C",
-            "business_name": "Studio C",
-        },
-    ).json()
+    owner_reg = register_and_approve_workspace(
+        client,
+        auth,
+        repo,
+        email="owner@studio-c.com",
+        password="Password123!",
+        full_name="Owner C",
+        business_name="Studio C",
+    )
     owner_token = owner_reg["access_token"]
     biz_id = owner_reg["workspace"]["business_id"]
 
@@ -360,26 +364,26 @@ def test_client_role_sees_only_own_redacted_record_and_cannot_mutate(isolated_en
 
 
 def test_cross_business_access_is_strictly_denied(isolated_env) -> None:
-    client, _, _ = isolated_env
+    client, auth, repo = isolated_env
 
-    biz_a = client.post(
-        "/api/v1/auth/register",
-        json={
-            "email": "owner-a@biz.com",
-            "password": "Password123!",
-            "full_name": "Owner A",
-            "business_name": "Business A",
-        },
-    ).json()
-    biz_b = client.post(
-        "/api/v1/auth/register",
-        json={
-            "email": "owner-b@biz.com",
-            "password": "Password123!",
-            "full_name": "Owner B",
-            "business_name": "Business B",
-        },
-    ).json()
+    biz_a = register_and_approve_workspace(
+        client,
+        auth,
+        repo,
+        email="owner-a@biz.com",
+        password="Password123!",
+        full_name="Owner A",
+        business_name="Business A",
+    )
+    biz_b = register_and_approve_workspace(
+        client,
+        auth,
+        repo,
+        email="owner-b@biz.com",
+        password="Password123!",
+        full_name="Owner B",
+        business_name="Business B",
+    )
 
     token_a = biz_a["access_token"]
     id_a = biz_a["workspace"]["business_id"]

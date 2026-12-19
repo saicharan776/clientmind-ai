@@ -23,6 +23,7 @@ from app.main import app
 from app.schemas.auth import WorkspaceContext
 from app.schemas.memory import MemoryRecallRequest, MemoryRetainRequest
 from app.services.hindsight_service import MemoryService
+from tests.fakes import register_and_approve_workspace
 from tests.fakes import (
     FakeHindsightGateway,
     InMemoryAuthGateway,
@@ -65,28 +66,28 @@ def _headers(token: str, business_id: str | None = None) -> dict[str, str]:
 
 
 def _setup_workspace_roles(client: TestClient, auth: InMemoryAuthGateway, repo: InMemoryWorkspaceRepository):
-    reg1 = client.post(
-        "/api/v1/auth/register",
-        json={
-            "email": "owner1@agency.ai",
-            "password": "Password123!",
-            "full_name": "Owner One",
-            "business_name": "Alpha Agency",
-        },
-    ).json()
+    reg1 = register_and_approve_workspace(
+        client,
+        auth,
+        repo,
+        email="owner1@agency.ai",
+        password="Password123!",
+        full_name="Owner One",
+        business_name="Alpha Agency",
+    )
     b1_id = reg1["workspace"]["business_id"]
     o1_tok = reg1["access_token"]
 
     # Second isolated business
-    reg2 = client.post(
-        "/api/v1/auth/register",
-        json={
-            "email": "owner2@peer.ai",
-            "password": "Password123!",
-            "full_name": "Owner Two",
-            "business_name": "Beta Peer",
-        },
-    ).json()
+    reg2 = register_and_approve_workspace(
+        client,
+        auth,
+        repo,
+        email="owner2@peer.ai",
+        password="Password123!",
+        full_name="Owner Two",
+        business_name="Beta Peer",
+    )
     b2_id = reg2["workspace"]["business_id"]
     o2_tok = reg2["access_token"]
 

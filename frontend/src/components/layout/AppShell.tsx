@@ -3,22 +3,25 @@
 import Link from "next/link";
 import { ReactNode, useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { AlertCircle, Building2, LogOut, RefreshCw } from "lucide-react";
+import { AlertCircle, Building2, LogOut, RefreshCw, ShieldAlert } from "lucide-react";
 import { useAuthSession } from "@/hooks/useAuthSession";
 import { useClientMind } from "@/hooks/useClientMindStore";
 import { DemoScopeGate } from "@/components/layout/DemoScopeGate";
 import { PortalView } from "@/components/portal/PortalView";
 import { Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
+import { PlatformChallenge } from "@/components/platform/PlatformChallenge";
 import { ToastStack } from "@/components/ui/ToastStack";
 
 const PUBLIC_ROUTES = new Set([
   "/login",
   "/register",
+  "/register-member",
   "/forgot-password",
   "/reset-password",
   "/accept-invite",
   "/join",
+  "/activate",
 ]);
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -44,7 +47,12 @@ export function AppShell({ children }: { children: ReactNode }) {
     }
   }, [auth.isDemoMode, auth.status, isPublicRoute, pathname, router]);
 
-  if (pathname === "/reset-password" || pathname === "/join" || (!auth.isDemoMode && isPublicRoute)) {
+  if (
+    pathname === "/reset-password" ||
+    pathname === "/join" ||
+    pathname === "/activate" ||
+    (!auth.isDemoMode && isPublicRoute)
+  ) {
     return (
       <div className="min-h-screen bg-[#F6F7FC] text-slate-900">
         <main id="main-content" className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
@@ -119,29 +127,95 @@ export function AppShell({ children }: { children: ReactNode }) {
     );
   }
 
-  if (!auth.isDemoMode && auth.status === "authenticated" && !auth.activeWorkspace) {
+  if (!auth.isDemoMode && auth.status === "authenticated" && auth.accountState === "suspended") {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#F6F7FC] px-4 text-slate-800">
+        <div role="alert" className="max-w-md rounded-2xl border border-rose-200 bg-white p-7 text-center shadow-sm">
+          <ShieldAlert className="mx-auto h-9 w-9 text-rose-600" />
+          <h1 className="mt-3 text-lg font-bold text-slate-900">Account Suspended</h1>
+          <p className="mt-1.5 text-xs text-slate-600">
+            Access for <strong>{auth.user?.email}</strong> is currently suspended by platform administration.
+          </p>
+          <button
+            type="button"
+            onClick={() => void auth.signOut().then(() => router.push("/login"))}
+            className="mt-5 inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            Sign out
+          </button>
+        </div>
+        <ToastStack />
+      </div>
+    );
+  }
+
+  const isPlatformPath = pathname === "/platform" || pathname.startsWith("/platform/");
+  if (isPlatformPath && auth.isPlatformCeo && !auth.mfaVerified && !auth.isDemoMode) {
+    return <PlatformChallenge />;
+  }
+  const isApplicantPath = pathname === "/applications" || pathname === "/connections";
+
+  if (
+    !auth.isDemoMode &&
+    auth.status === "authenticated" &&
+    !auth.activeWorkspace &&
+    !(auth.isPlatformCeo && isPlatformPath) &&
+    !isApplicantPath
+  ) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#F6F7FC] px-4 text-slate-800">
         <div className="max-w-md rounded-2xl border border-slate-200 bg-white p-7 text-center shadow-sm">
           <Building2 className="mx-auto h-8 w-8 text-indigo-600" />
-          <h1 className="mt-3 text-lg font-bold text-slate-900">No Active Workspace</h1>
+          <h1 className="mt-3 text-lg font-bold text-slate-900">
+            {auth.isPlatformCeo
+              ? "Platform CEO Signed In"
+              : auth.hasActivationPending
+                ? "Workspace Activation Required"
+                : auth.hasPendingApplication
+                  ? "Company Application Under Review"
+                  : "No Active Workspace"}
+          </h1>
           <p className="mt-1.5 text-xs text-slate-600">
-            Signed in as <strong>{auth.user?.email}</strong>, but no active business
-            membership is linked yet.
+            Signed in as <strong>{auth.user?.email}</strong>
+            {auth.isPlatformCeo
+              ? ". Open the Platform CEO portal to oversee companies and platform health."
+              : auth.hasActivationPending
+                ? ". Your company has been approved — complete workspace activation to begin."
+                : auth.hasPendingApplication
+                  ? ". Your company application is pending Platform CEO approval."
+                  : ", and no active business membership is linked yet."}
           </p>
           <div className="mt-5 flex flex-wrap justify-center gap-2.5">
-            <Link
-              href="/accept-invite"
-              className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white"
-            >
-              Accept Invitation
-            </Link>
-            <Link
-              href="/register"
-              className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700"
-            >
-              Create Workspace
-            </Link>
+            {auth.isPlatformCeo ? (
+              <Link
+                href="/platform"
+                className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white"
+              >
+                Open Platform CEO Portal
+              </Link>
+            ) : (
+              <>
+                <Link
+                  href="/applications"
+                  className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white"
+                >
+                  Application &amp; Activation Status
+                </Link>
+                <Link
+                  href="/connections"
+                  className="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2 text-xs font-semibold text-indigo-700"
+                >
+                  Request Company Connection
+                </Link>
+                <Link
+                  href="/accept-invite"
+                  className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700"
+                >
+                  Accept Invitation
+                </Link>
+              </>
+            )}
             <button
               type="button"
               onClick={() => void auth.signOut().then(() => router.push("/login"))}
@@ -162,12 +236,16 @@ export function AppShell({ children }: { children: ReactNode }) {
     ![
       ...(auth.isDemoMode ? ["/", "/clients"] : []),
       "/portal",
+      "/projects",
+      "/inbox",
+      "/analytics",
       "/interactions",
       "/commitments",
       "/login",
       "/forgot-password",
       "/accept-invite",
-    ].includes(pathname);
+    ].includes(pathname) &&
+    !pathname.startsWith("/projects/");
 
   return (
     <div className="flex min-h-screen bg-[#F6F7FC] text-slate-900">
