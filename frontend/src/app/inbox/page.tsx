@@ -42,6 +42,8 @@ import { Badge } from "@/components/ui/Badge";
 export default function InboxPage() {
   const auth = useAuthSession();
   const ws = auth.activeWorkspace;
+  const canBrowseChannels = ws?.role === "owner" || ws?.is_founder || ws?.access_kind !== "admin" ||
+    Boolean(ws.capabilities?.includes("projects") && ws.capabilities.includes("messages"));
   const isClient = ws?.role === "client";
 
   const [projects, setProjects] = useState<ProjectResponse[]>([]);
@@ -64,7 +66,7 @@ export default function InboxPage() {
     setError(null);
     try {
       const [pList, notifData, prefData] = await Promise.all([
-        listProjectsApi(),
+        canBrowseChannels ? listProjectsApi() : Promise.resolve([]),
         fetchNotificationsApi(),
         fetchNotificationPreferencesApi(),
       ]);
@@ -76,7 +78,7 @@ export default function InboxPage() {
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to load inbox");
     }
-  }, [ws, auth.isDemoMode, selectedProjId]);
+  }, [ws, auth.isDemoMode, selectedProjId, canBrowseChannels]);
 
   const loadChannels = useCallback(async () => {
     if (!selectedProjId || auth.isDemoMode) return;
@@ -223,7 +225,7 @@ export default function InboxPage() {
         </div>
       ) : null}
 
-      <div className="grid gap-6 lg:grid-cols-3">
+      {canBrowseChannels ? <div className="grid gap-6 lg:grid-cols-3">
         {/* Channels Sidebar */}
         <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
           <div>
@@ -379,7 +381,7 @@ export default function InboxPage() {
             </form>
           ) : null}
         </section>
-      </div>
+      </div> : <p role="status">Browsing project channels requires both projects and messages access.</p>}
 
       {/* Notifications Center & Preferences */}
       <div className="grid gap-6 lg:grid-cols-3">

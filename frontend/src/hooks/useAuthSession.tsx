@@ -39,6 +39,7 @@ export type AuthStatus =
 
 interface AuthSessionContextValue {
   status: AuthStatus;
+  explicitLogout: boolean;
   isDemoMode: boolean;
   canToggleDemo: boolean;
   user: UserProfileApi | null;
@@ -69,6 +70,7 @@ const AuthSessionContext = createContext<AuthSessionContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const canToggleDemo = process.env.NODE_ENV !== "production";
+  const [explicitLogout, setExplicitLogout] = useState(false);
   const [isDemoMode, setIsDemoMode] = useState<boolean>(publicEnv.enableDemoMode);
   const [status, setStatus] = useState<AuthStatus>(
     publicEnv.enableDemoMode ? "authenticated" : "loading"
@@ -307,6 +309,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       password: string
     ): Promise<AuthSessionResponse & { me?: MeResponse | null }> => {
       setError(null);
+      setExplicitLogout(false);
       const res = await apiFetch<AuthSessionResponse>("/auth/login", {
         method: "POST",
         body: JSON.stringify({ email: email.trim(), password }),
@@ -399,6 +402,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const signOut = useCallback(async (): Promise<void> => {
+    setExplicitLogout(true);
     try {
       if (!isDemoMode && memoryTokenRef.current) {
         await apiFetch<MessageResponse>("/auth/logout", { method: "POST" });
@@ -438,6 +442,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<AuthSessionContextValue>(
     () => ({
       status,
+      explicitLogout,
       isDemoMode,
       canToggleDemo,
       user,
@@ -465,6 +470,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }),
     [
       status,
+      explicitLogout,
       isDemoMode,
       canToggleDemo,
       user,

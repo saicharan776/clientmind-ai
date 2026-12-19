@@ -87,6 +87,8 @@ def respond(route):
             headers=headers,
         )
     if url.path.endswith("/projects"):
+        if session["active_workspace"].get("capabilities") == ["messages"]:
+            blocked_calls.append(url.path)
         return route.fulfill(json=[], headers=headers)
     if url.path.endswith("/reports/client"):
         return route.fulfill(
@@ -187,6 +189,22 @@ def run():
         assert not blocked_calls, f"Unexpected 403 calls by UI: {blocked_calls}"
         page.close()
         print("PASS delegated team-only admin isolation", flush=True)
+        page = browser.new_page(service_workers="block")
+        page.route("**/*", respond)
+        login_as(page, "admin", capabilities=["projects"], next_path="/projects")
+        page.get_by_text("No projects visible for your current view.").wait_for(timeout=10000)
+        page.get_by_role("button", name="New Project", exact=True).click()
+        page.get_by_label("Client ID").wait_for()
+        assert not blocked_calls, blocked_calls
+        page.close()
+        print("PASS projects-only admin skips restricted client lookup", flush=True)
+        page = browser.new_page(service_workers="block")
+        page.route("**/*", respond)
+        login_as(page, "admin", capabilities=["messages"], next_path="/inbox")
+        page.get_by_text("Notifications (1 unread)", exact=True).wait_for(timeout=10000)
+        assert not blocked_calls, blocked_calls
+        page.close()
+        print("PASS notifications without project directory access", flush=True)
 
         # 3. Live client visiting / or restricted /clients renders isolated PortalView (never DemoScopeGate)
         page = browser.new_page(viewport={"width": 1280, "height": 880}, service_workers="block")
@@ -208,7 +226,7 @@ def run():
         # Interactive Refresh button & Sign out button work cleanly
         page.get_by_role("button", name="Refresh").click()
         page.get_by_role("button", name="Sign out").first.click()
-        page.wait_for_url("**/login**", timeout=10000)
+        page.wait_for_url(BASE + "/login", timeout=10000)
         page.close()
         print("PASS live client portal routing, isolation, refresh & sign out", flush=True)
 

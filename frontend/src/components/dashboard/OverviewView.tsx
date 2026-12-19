@@ -171,7 +171,7 @@ function LiveOverviewView() {
               auth.activeWorkspace?.access_kind !== "admin" ||
               Boolean(
                 auth.activeWorkspace?.capabilities?.some((c) =>
-                  ["projects", "assign", "review", "publish"].includes(c)
+                  c === "projects"
                 )
               )) ? (
               <Link

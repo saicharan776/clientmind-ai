@@ -24,14 +24,16 @@ import { Badge } from "@/components/ui/Badge";
 export default function ProjectsPage() {
   const auth = useAuthSession();
   const ws = auth.activeWorkspace;
-  const isStaff = ws?.role === "owner" || ws?.role === "employee";
   const isAdmin = Boolean(
     ws?.is_founder ||
       ws?.role === "owner" ||
       (ws?.access_kind === "admin" && ws?.capabilities?.includes("projects"))
   );
+  const restricted = ws?.access_kind === "admin" && !isAdmin;
   const canPublish = isAdmin && (ws?.role === "owner" || ws?.capabilities?.includes("publish"));
   const canCreate = isAdmin || (ws?.role === "employee" && ws.access_kind !== "admin");
+  const canListClients = canCreate && (ws?.role === "owner" || ws?.is_founder ||
+    ws?.access_kind !== "admin" || Boolean(ws.capabilities?.includes("clients")));
 
   const [projects, setProjects] = useState<ProjectResponse[]>([]);
   const [clients, setClients] = useState<ClientResponse[]>([]);
@@ -47,7 +49,7 @@ export default function ProjectsPage() {
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    if (!ws || auth.isDemoMode) {
+    if (!ws || auth.isDemoMode || restricted) {
       setLoading(false);
       return;
     }
@@ -56,11 +58,11 @@ export default function ProjectsPage() {
     try {
       const pList = await listProjectsApi();
       setProjects(pList);
-      if (isStaff) {
+      if (canListClients) {
         try {
           const cList = await listClientsApi();
           setClients(cList);
-          if (cList.length > 0 && !clientId) setClientId(cList[0].id);
+          setClientId(current => cList.some(c => c.id === current) ? current : cList[0]?.id ?? "");
         } catch {
           setClients([]);
         }
@@ -70,11 +72,13 @@ export default function ProjectsPage() {
     } finally {
       setLoading(false);
     }
-  }, [ws, auth.isDemoMode, isStaff, clientId]);
+  }, [ws, auth.isDemoMode, canListClients, restricted]);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  if (restricted) return <p role="status">Project access requires the projects capability.</p>;
 
   if (auth.isDemoMode) {
     return (
@@ -148,7 +152,7 @@ export default function ProjectsPage() {
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
             Refresh
           </button>
-          {canCreate && clients.length > 0 ? (
+          {canCreate && (!canListClients || clients.length > 0) ? (
             <button
               type="button"
               onClick={() => setShowCreate((v) => !v)}
@@ -177,8 +181,8 @@ export default function ProjectsPage() {
           </h2>
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600">Client</label>
-              <select
+              <label className="mb-1 block text-xs font-medium text-slate-600">{canListClients ? "Client" : "Client ID"}</label>
+              {canListClients ? <select aria-label="Client"
                 value={clientId}
                 onChange={(e) => setClientId(e.target.value)}
                 className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
@@ -188,7 +192,15 @@ export default function ProjectsPage() {
                     {c.name}
                   </option>
                 ))}
-              </select>
+              </select> : <input
+                aria-label="Client ID"
+                required
+                pattern="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+                placeholder="Enter the client ID supplied by your owner"
+                value={clientId}
+                onChange={e => setClientId(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+              />}
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-600">Title</label>

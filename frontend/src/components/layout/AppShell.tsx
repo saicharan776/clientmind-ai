@@ -38,13 +38,17 @@ export function AppShell({ children }: { children: ReactNode }) {
       !isPublicRoute &&
       auth.status === "unauthenticated"
     ) {
+      if (auth.explicitLogout) {
+        router.replace("/login");
+        return;
+      }
       const nextTarget =
         typeof window !== "undefined"
           ? `${window.location.pathname}${window.location.search}`
           : pathname;
       router.replace(`/login?next=${encodeURIComponent(nextTarget)}`);
     }
-  }, [auth.isDemoMode, auth.status, isPublicRoute, pathname, router]);
+  }, [auth.explicitLogout, auth.isDemoMode, auth.status, isPublicRoute, pathname, router]);
 
   if (
     pathname === "/reset-password" ||

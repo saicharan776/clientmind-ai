@@ -163,12 +163,7 @@ export function Sidebar({
           if (isDelegatedAdmin) {
             if (item.href === "/clients") return caps.includes("clients");
             if (item.href === "/projects") {
-              return (
-                caps.includes("projects") ||
-                caps.includes("assign") ||
-                caps.includes("review") ||
-                caps.includes("publish")
-              );
+              return caps.includes("projects");
             }
             if (item.href === "/inbox") return caps.includes("messages") || caps.includes("projects");
             if (item.href === "/analytics") return caps.includes("reports");
