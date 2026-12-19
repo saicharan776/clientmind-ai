@@ -8,6 +8,20 @@ from app.core.config import Settings
 from app.services.invitation_mail import send_invitation
 
 
+def test_staging_invitation_blocks_unlisted_address_before_writing():
+    from app.api.v1.businesses import email_invitation
+    from app.schemas.business import InvitationCreateRequest
+
+    settings = Settings(_env_file=None, APP_ENV="staging", BREVO_API_KEY="test",
+                        INVITE_SENDER="test@example.org", QA_EMAIL_ALLOWLIST="qa@example.org")
+    repo = MagicMock()
+    with pytest.raises(HTTPException) as error:
+        email_invitation(InvitationCreateRequest(email="other@example.org", role="employee"),
+                         MagicMock(), repo, settings)
+    assert error.value.status_code == 403
+    repo.create_invitation.assert_not_called()
+
+
 @pytest.mark.parametrize("role", ["employee", "client"])
 def test_repeat_mail_has_distinct_subjects_and_visible_actions(role):
     settings = Settings(_env_file=None, INVITE_SENDER="sender@example.org")

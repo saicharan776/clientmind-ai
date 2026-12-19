@@ -192,6 +192,10 @@ def email_invitation(
         _require_founder(ctx, actor)
     if not settings.BREVO_API_KEY or not settings.INVITE_SENDER:
         raise HTTPException(503, "Invitation email is not configured yet.")
+    if settings.APP_ENV == "staging" and str(payload.email).lower() not in {
+        entry.strip().lower() for entry in settings.QA_EMAIL_ALLOWLIST.split(",") if entry.strip()
+    }:
+        raise HTTPException(403, "Recipient outside the staging email allowlist.")
     repo.check_invitation_limits(ctx.business_id, str(payload.email))
     token = "mail." + generate_invite_token()[0]
     invitation = repo.create_invitation(
