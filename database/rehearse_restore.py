@@ -12,7 +12,11 @@ def run():
         env.update(PGHOST="127.0.0.1",PGUSER="design_admin",PGPORT=port,PGPASSWORD=secrets.token_urlsafe(32),PGDATABASE="postgres")
         Path(tmp,"pw").write_text(env["PGPASSWORD"]+"\n")
         def execute(tool,*args,data=None):
-            print(tool,flush=True); return subprocess.run([BIN/(tool+(".exe" if os.name=="nt" else "")),*args],cwd=tmp,env=env,input=data,text=True,stdout=subprocess.PIPE if tool=="psql" else subprocess.DEVNULL,check=True,timeout=100).stdout
+            print(tool,flush=True)
+            if tool=="pg_ctl":
+                with open(Path(tmp)/"pg_ctl_wrap.log","ab") as logf:
+                    return subprocess.run([BIN/(tool+(".exe" if os.name=="nt" else "")),*args],cwd=tmp,env=env,input=data,stdout=logf,stderr=logf,check=True,timeout=100)
+            return subprocess.run([BIN/(tool+(".exe" if os.name=="nt" else "")),*args],cwd=tmp,env=env,input=data,text=True,capture_output=True,check=True,timeout=100).stdout
         def sql(body):
             return execute("psql","-X","-w","-qAt","-v","ON_ERROR_STOP=1","-1","-f","-",data=body).strip()
         execute("initdb","-D","db","-U","design_admin","--auth=scram-sha-256","--pwfile=pw","--locale=C","-E","UTF8")

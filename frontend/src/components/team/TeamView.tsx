@@ -616,7 +616,7 @@ function LiveTeamView() {
               >
                 <option value="employee">Standard Employee (assigned work)</option>
                 {canDelegate && <option value="admin">Delegated Company Admin</option>}
-                <option value="client">Client Portal User</option>
+                {hasClientsAccess && <option value="client">Client Portal User</option>}
               </select>
             </div>
 

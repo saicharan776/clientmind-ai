@@ -63,10 +63,18 @@ function LiveClientsView() {
 
   const role = auth.activeWorkspace?.role ?? "employee";
   const businessId = auth.activeWorkspace?.business_id ?? "";
+  const isDelegatedAdminNoClients = Boolean(
+    auth.activeWorkspace &&
+      auth.activeWorkspace.access_kind === "admin" &&
+      !auth.activeWorkspace.is_founder &&
+      role !== "owner" &&
+      !auth.activeWorkspace.capabilities?.includes("clients")
+  );
 
   useEffect(() => {
     if (
       role !== "client" &&
+      !isDelegatedAdminNoClients &&
       typeof window !== "undefined" &&
       new URLSearchParams(window.location.search).get("new") === "1"
     ) {
@@ -75,10 +83,13 @@ function LiveClientsView() {
       window.history.replaceState(null, "", url.pathname + url.search + url.hash);
       setCreateOpen(true);
     }
-  }, [role]);
+  }, [role, isDelegatedAdminNoClients]);
 
   const loadClients = useCallback(async () => {
-    if (!businessId) return;
+    if (!businessId || isDelegatedAdminNoClients) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
@@ -90,11 +101,23 @@ function LiveClientsView() {
     } finally {
       setLoading(false);
     }
-  }, [businessId]);
+  }, [businessId, isDelegatedAdminNoClients]);
 
   useEffect(() => {
     void loadClients();
   }, [loadClients]);
+
+  if (isDelegatedAdminNoClients) {
+    return (
+      <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-900">
+        <p className="font-semibold">Client Directory Restricted</p>
+        <p className="mt-1 text-xs text-amber-800">
+          Your delegated admin capabilities do not include the{" "}
+          <code className="rounded bg-amber-100 px-1 py-0.5 font-mono">clients</code> capability.
+        </p>
+      </div>
+    );
+  }
 
   const filtered = filterLiveClients(clients, search, statusFilter);
 

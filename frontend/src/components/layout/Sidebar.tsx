@@ -32,6 +32,7 @@ interface NavItem {
   icon: React.ComponentType<{ className?: string }>;
   badge?: string;
   roles: Array<"owner" | "employee" | "client">;
+  demoOnly?: boolean;
 }
 
 const NAV_ITEMS: NavItem[] = [
@@ -60,8 +61,9 @@ const NAV_ITEMS: NavItem[] = [
     label: "Interactions",
     icon: MessageSquareText,
     roles: ["owner", "employee", "client"],
+    demoOnly: true,
   },
-  { href: "/documents", label: "Documents", icon: FileText, roles: ["owner", "employee"] },
+  { href: "/documents", label: "Documents", icon: FileText, roles: ["owner", "employee"], demoOnly: true },
   {
     href: "/assistant",
     label: "AI Assistant",
@@ -75,12 +77,14 @@ const NAV_ITEMS: NavItem[] = [
     icon: Brain,
     badge: "Supabase",
     roles: ["owner", "employee"],
+    demoOnly: true,
   },
   {
     href: "/commitments",
     label: "Commitments",
     icon: CheckSquare,
     roles: ["owner", "employee", "client"],
+    demoOnly: true,
   },
   { href: "/team", label: "Team", icon: UserCog, roles: ["owner", "employee"] },
   {
@@ -145,15 +149,30 @@ export function Sidebar({
     ? PLATFORM_NAV_ITEMS.map((item) => ({ ...item, roles: ["owner"] }))
     : NAV_ITEMS.filter((item) => {
         if (!auth.isDemoMode) {
+          if (item.demoOnly) return false;
           const ws = auth.activeWorkspace;
           const role = ws?.role;
           if (!role) return false;
+          if (item.href === "/portal" && role !== "client") return false;
+          const isFounderOrOwner = Boolean(ws?.is_founder || role === "owner");
+          const isDelegatedAdmin = !isFounderOrOwner && ws?.access_kind === "admin";
+          const caps = ws?.capabilities ?? [];
           if (item.href === "/team") {
-            return (
-              role === "owner" ||
-              Boolean(ws?.is_founder) ||
-              (ws?.access_kind === "admin" && Boolean(ws?.capabilities?.includes("team")))
-            );
+            return isFounderOrOwner || (isDelegatedAdmin && caps.includes("team"));
+          }
+          if (isDelegatedAdmin) {
+            if (item.href === "/clients") return caps.includes("clients");
+            if (item.href === "/projects") {
+              return (
+                caps.includes("projects") ||
+                caps.includes("assign") ||
+                caps.includes("review") ||
+                caps.includes("publish")
+              );
+            }
+            if (item.href === "/inbox") return caps.includes("messages") || caps.includes("projects");
+            if (item.href === "/analytics") return caps.includes("reports");
+            if (item.href === "/assistant") return caps.includes("ai");
           }
           return item.roles.includes(role);
         }

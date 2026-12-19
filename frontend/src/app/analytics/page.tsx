@@ -28,6 +28,13 @@ export default function AnalyticsPage() {
       ws?.role === "owner" ||
       (ws?.access_kind === "admin" && ws?.capabilities?.includes("reports"))
   );
+  const isDelegatedAdminNoReports = Boolean(
+    ws &&
+      ws.access_kind === "admin" &&
+      !ws.is_founder &&
+      ws.role !== "owner" &&
+      !isAdminWithReports
+  );
   const isClient = ws?.role === "client";
 
   const [companyRep, setCompanyRep] = useState<CompanyReportResponse | null>(null);
@@ -37,7 +44,7 @@ export default function AnalyticsPage() {
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    if (!ws || auth.isDemoMode) {
+    if (!ws || auth.isDemoMode || isDelegatedAdminNoReports) {
       setLoading(false);
       return;
     }
@@ -59,8 +66,20 @@ export default function AnalyticsPage() {
   }, [ws, auth.isDemoMode, isClient, isAdminWithReports]);
 
   useEffect(() => {
-    void load();
+    load();
   }, [load]);
+
+  if (isDelegatedAdminNoReports) {
+    return (
+      <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-900">
+        <p className="font-semibold">Analytics Restricted</p>
+        <p className="mt-1 text-xs text-amber-800">
+          Your delegated admin capabilities do not include the{" "}
+          <code className="rounded bg-amber-100 px-1 py-0.5 font-mono">reports</code> capability.
+        </p>
+      </div>
+    );
+  }
 
   if (auth.isDemoMode) {
     return (

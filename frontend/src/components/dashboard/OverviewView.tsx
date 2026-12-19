@@ -166,26 +166,45 @@ function LiveOverviewView() {
           </div>
 
           <div className="flex flex-wrap gap-2.5">
-            <Link
-              href="/projects"
-              className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-semibold text-slate-900 shadow-sm transition-transform hover:-translate-y-0.5"
-            >
-              Projects &amp; Tasks
-            </Link>
-            <Link
-              href="/clients?new=1"
-              className="inline-flex items-center gap-2 rounded-xl bg-white/15 px-4 py-2.5 text-xs font-semibold text-white ring-1 ring-white/25 transition-colors hover:bg-white/25"
-            >
-              <UserPlus className="h-4 w-4 text-teal-300" />
-              New Client
-            </Link>
-            <Link
-              href="/analytics"
-              className="inline-flex items-center gap-2 rounded-xl bg-white/10 px-4 py-2.5 text-xs font-semibold text-white ring-1 ring-white/20 backdrop-blur-xs transition-colors hover:bg-white/20"
-            >
-              <TrendingUp className="h-4 w-4 text-indigo-200" />
-              Analytics
-            </Link>
+            {(auth.activeWorkspace?.role === "owner" ||
+              auth.activeWorkspace?.is_founder ||
+              auth.activeWorkspace?.access_kind !== "admin" ||
+              Boolean(
+                auth.activeWorkspace?.capabilities?.some((c) =>
+                  ["projects", "assign", "review", "publish"].includes(c)
+                )
+              )) ? (
+              <Link
+                href="/projects"
+                className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-semibold text-slate-900 shadow-sm transition-transform hover:-translate-y-0.5"
+              >
+                Projects &amp; Tasks
+              </Link>
+            ) : null}
+            {(auth.activeWorkspace?.role === "owner" ||
+              auth.activeWorkspace?.is_founder ||
+              auth.activeWorkspace?.access_kind !== "admin" ||
+              Boolean(auth.activeWorkspace?.capabilities?.includes("clients"))) ? (
+              <Link
+                href="/clients?new=1"
+                className="inline-flex items-center gap-2 rounded-xl bg-white/15 px-4 py-2.5 text-xs font-semibold text-white ring-1 ring-white/25 transition-colors hover:bg-white/25"
+              >
+                <UserPlus className="h-4 w-4 text-teal-300" />
+                New Client
+              </Link>
+            ) : null}
+            {(auth.activeWorkspace?.role === "owner" ||
+              auth.activeWorkspace?.is_founder ||
+              auth.activeWorkspace?.access_kind !== "admin" ||
+              Boolean(auth.activeWorkspace?.capabilities?.includes("reports"))) ? (
+              <Link
+                href="/analytics"
+                className="inline-flex items-center gap-2 rounded-xl bg-white/10 px-4 py-2.5 text-xs font-semibold text-white ring-1 ring-white/20 backdrop-blur-xs transition-colors hover:bg-white/20"
+              >
+                <TrendingUp className="h-4 w-4 text-indigo-200" />
+                Analytics
+              </Link>
+            ) : null}
             {auth.activeWorkspace?.role === "owner" ||
             (auth.activeWorkspace?.access_kind === "admin" &&
               auth.activeWorkspace?.capabilities?.includes("team")) ? (
@@ -279,9 +298,11 @@ function LiveOverviewView() {
                 Access Scope
               </dt>
               <dd className="mt-1 font-semibold text-slate-900">
-                {overview.role === "owner"
+                {overview.role === "owner" || auth.activeWorkspace?.is_founder
                   ? "Business Owner — all workspace clients"
-                  : "Employee — assigned clients only"}
+                  : auth.activeWorkspace?.access_kind === "admin"
+                    ? `Delegated Admin (${(auth.activeWorkspace.capabilities ?? []).join(", ") || "no capabilities"})`
+                    : "Employee — assigned clients only"}
               </dd>
             </div>
             <div className="rounded-xl bg-slate-50 p-3">
@@ -348,12 +369,17 @@ function LiveOverviewView() {
         <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs">
           <div className="flex items-center justify-between">
             <h2 className="text-base font-semibold text-slate-900">Recent Interactions</h2>
-            <Link
-              href="/clients"
-              className="text-xs font-semibold text-indigo-600 hover:text-indigo-700"
-            >
-              Clients →
-            </Link>
+            {(auth.activeWorkspace?.role === "owner" ||
+              auth.activeWorkspace?.is_founder ||
+              auth.activeWorkspace?.access_kind !== "admin" ||
+              Boolean(auth.activeWorkspace?.capabilities?.includes("clients"))) ? (
+              <Link
+                href="/clients"
+                className="text-xs font-semibold text-indigo-600 hover:text-indigo-700"
+              >
+                Clients →
+              </Link>
+            ) : null}
           </div>
           <div className="mt-4 space-y-3">
             {overview.recent_interactions.length === 0 ? (

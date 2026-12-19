@@ -6,7 +6,6 @@ import { usePathname, useRouter } from "next/navigation";
 import { AlertCircle, Building2, LogOut, RefreshCw, ShieldAlert } from "lucide-react";
 import { useAuthSession } from "@/hooks/useAuthSession";
 import { useClientMind } from "@/hooks/useClientMindStore";
-import { DemoScopeGate } from "@/components/layout/DemoScopeGate";
 import { PortalView } from "@/components/portal/PortalView";
 import { Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
@@ -234,7 +233,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const limited =
     (auth.isDemoMode ? activeRole : auth.activeWorkspace?.role) === "client" &&
     ![
-      ...(auth.isDemoMode ? ["/", "/clients"] : []),
+      ...(auth.isDemoMode ? ["/", "/clients"] : ["/"]),
       "/portal",
       "/projects",
       "/inbox",
@@ -261,16 +260,12 @@ export function AppShell({ children }: { children: ReactNode }) {
         <main id="main-content" tabIndex={-1} className="flex-1 overflow-y-auto focus:outline-none">
           <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
             {limited ? (
-              auth.isDemoMode ? (
-                <>
-                  <p role="status" className="mb-4 text-sm">
-                    Staff only. Your client portal is shown below.
-                  </p>
-                  <PortalView />
-                </>
-              ) : (
-                <DemoScopeGate featureName="Client Portal" />
-              )
+              <>
+                <p role="status" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-900">
+                  Restricted to staff accounts. Your isolated Client Portal is shown below.
+                </p>
+                <PortalView />
+              </>
             ) : (
               children
             )}
