@@ -42,6 +42,12 @@ export function AppShell({ children }: { children: ReactNode }) {
         router.replace("/login");
         return;
       }
+      // Server-initiated signup returns a code the browser cannot exchange.
+      // Never copy it into the login return URL.
+      if (pathname === "/" && new URLSearchParams(window.location.search).has("code")) {
+        router.replace("/login?confirmed=1");
+        return;
+      }
       const nextTarget =
         typeof window !== "undefined"
           ? `${window.location.pathname}${window.location.search}`

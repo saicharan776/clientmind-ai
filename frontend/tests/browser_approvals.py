@@ -53,6 +53,22 @@ def run():
         assert not calls
         p.close()
         print("PASS non-admin denied",flush=True)
+        p=browser.new_page(service_workers="block")
+        p.set_default_timeout(15000)
+        p.route("**/*",route)
+        p.goto(BASE+"/?code=fixture-code")
+        p.wait_for_url(BASE+"/login?confirmed=1")
+        p.get_by_text("Sign in with your registration email",exact=False).wait_for()
+        p.goto(BASE+"/activate#act.synthetic-fixture")
+        p.get_by_label("Founder email").fill(USER["email"])
+        assert p.url==BASE+"/activate"
+        p.get_by_label("Password",exact=True).fill("Offline-fixture-12!")
+        p.get_by_role("button",name="Sign in as Founder").click()
+        with p.expect_request(lambda req: req.url.endswith("/activations/accept") and req.method=="POST") as activation:
+            p.get_by_role("button",name="Activate Company Workspace").click()
+        assert activation.value.post_data_json=={"token":"act.synthetic-fixture"}
+        p.close()
+        print("PASS signup redirect and founder activation across login",flush=True)
         p=open_login(True,False)
         p.get_by_text("Verify platform access").wait_for()
         assert not calls

@@ -111,7 +111,9 @@ function LoginFormContent() {
           {auth.isDemoMode
             ? "Enter a demo persona email or pick a quick-launch profile."
             : approvals ? "Platform administrator only. Verify with your authenticator to review workspace requests."
-            : "Sign in with your verified workspace email and password."}
+            : searchParams.get("confirmed") === "1"
+              ? "Sign in with your registration email and password to check your application status."
+              : "Sign in with your verified workspace email and password."}
         </p>
 
         {error ? (

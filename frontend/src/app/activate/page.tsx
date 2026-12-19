@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { CheckCircle2, KeyRound, ShieldAlert } from "lucide-react";
 import { useAuthSession } from "@/hooks/useAuthSession";
 
@@ -12,6 +12,23 @@ export default function ActivateCompanyPage() {
   const tokenRef = useRef("");
   const [phase, setPhase] = useState<"idle" | "submitting" | "done" | "error">("idle");
   const [message, setMessage] = useState("");
+  const [signingIn, setSigningIn] = useState(false);
+  const [loginError, setLoginError] = useState("");
+
+  async function signIn(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (signingIn) return;
+    const fields = new FormData(event.currentTarget);
+    setSigningIn(true);
+    setLoginError("");
+    try {
+      await auth.login(String(fields.get("email")), String(fields.get("password")));
+    } catch {
+      setLoginError("Sign-in failed. Check your founder email and password and try again.");
+    } finally {
+      setSigningIn(false);
+    }
+  }
 
   useEffect(() => {
     if (!tokenRef.current) {
@@ -57,12 +74,20 @@ export default function ActivateCompanyPage() {
           <p className="text-xs text-slate-600">
             Sign in with the founder account that submitted the approved company application, then activate.
           </p>
-          <Link
-            href={`/login?next=${encodeURIComponent("/applications")}`}
-            className="inline-block w-full rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-semibold text-white"
-          >
-            Sign in as Founder
-          </Link>
+          {phase === "error" ? <p role="alert">{message}</p> : (
+            <form onSubmit={signIn} className="space-y-4 text-left text-sm">
+              <label className="block">Founder email
+                <input className="mt-1 w-full rounded-xl border p-3" name="email" type="email" autoComplete="username" required />
+              </label>
+              <label className="block">Password
+                <input className="mt-1 w-full rounded-xl border p-3" name="password" type="password" autoComplete="current-password" required />
+              </label>
+              {loginError && <p role="alert" className="text-rose-700">{loginError}</p>}
+              <button disabled={signingIn} className="w-full rounded-xl bg-indigo-600 p-3 font-semibold text-white disabled:opacity-50">
+                {signingIn ? "Signing in..." : "Sign in as Founder"}
+              </button>
+            </form>
+          )}
         </div>
       ) : phase === "done" ? (
         <div role="status" className="mt-4 space-y-2 text-emerald-700">
