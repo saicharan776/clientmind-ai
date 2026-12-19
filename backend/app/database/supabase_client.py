@@ -4093,23 +4093,25 @@ class SupabaseWorkspaceRepository(WorkspaceRepository):
         p = self._pg_require_project_access(ctx, project_id)
         if ctx.role != "client":
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only portal clients can submit project ratings")
-        inserted = (
-            self._db.table("feedback")
-            .upsert(
-                {
-                    "business_id": str(ctx.business_id),
-                    "project_id": str(project_id),
-                    "user_id": str(ctx.user_id),
-                    "client_id": str(p["client_id"]),
-                    "rating": rating,
-                    "comment": comment.strip() if comment else None,
-                },
-                on_conflict="business_id,project_id,user_id",
-            )
-            .execute()
-            .data
-            or []
-        )
+        identity = {
+            "business_id": str(ctx.business_id),
+            "project_id": str(project_id),
+            "user_id": str(ctx.user_id),
+            "client_id": str(p["client_id"]),
+        }
+        fields = {"rating": rating, "comment": comment.strip() if comment else None}
+        # PostgREST merge-upserts also require UPDATE on every identity column.
+        try:
+            inserted = self._db.table("feedback").insert({**identity, **fields}).execute().data
+        except APIError as exc:
+            if exc.code != "23505":
+                raise
+            query = self._db.table("feedback").update(fields)
+            for col, value in identity.items():
+                query = query.eq(col, value)
+            inserted = query.execute().data
+        if not inserted:
+            raise HTTPException(409, "Feedback changed. Refresh the project and try again.")
         self.record_audit_event(
             business_id=ctx.business_id,
             actor=ctx.user_id,
