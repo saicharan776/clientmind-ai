@@ -149,6 +149,33 @@ def run():
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel="chrome", headless=True)
 
+        # Same owner, different directories. Exercise the actual selector in both directions.
+        second = "22222222-2222-2222-2222-222222222222"
+        names = {USER["id"]: "Original directory marker", second: "Indigo directory marker"}
+        def multi(route):
+            path = urlsplit(route.request.url).path
+            if route.request.method == "GET" and "/api/v1/" in path:
+                selected = route.request.headers.get("x-business-id", USER["id"])
+                if path.endswith("/auth/me"):
+                    if len(session["memberships"]) == 1:
+                        session["memberships"].append(dict(session["memberships"][0],
+                            business_id=second, business_name="Indigo", business_slug="indigo"))
+                    session["active_workspace"] = next(w for w in session["memberships"] if w["business_id"] == selected)
+                if path.endswith("/clients"):
+                    return route.fulfill(json=[dict(id=selected, business_id=selected,
+                        name=names[selected], status="active", created_at=BIZ["created_at"])],
+                        headers={"Access-Control-Allow-Origin":BASE,"Access-Control-Allow-Credentials":"true"})
+            return respond(route)
+        page = browser.new_page(service_workers="block")
+        page.route("**/*", multi)
+        login_as(page, "owner", next_path="/clients")
+        for target in (USER["id"], second, USER["id"]):
+            page.locator("#workspace-switcher").select_option(target)
+            page.get_by_text(names[target], exact=True).first.wait_for(timeout=15000)
+            assert all(page.get_by_text(name, exact=True).count()==0 for k,name in names.items() if k!=target)
+        page.close()
+        print("PASS same-owner workspace switching and directory isolation",flush=True)
+
         # 1. Check 8 responsive viewports for owner & mobile nav drawer open/close
         for width in [320, 375, 390, 768, 1024, 1366, 1440, 1920]:
             page = browser.new_page(viewport={"width": width, "height": 900}, service_workers="block")

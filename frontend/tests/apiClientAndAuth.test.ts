@@ -16,6 +16,26 @@ import {
 import { publicEnv } from "@/lib/env";
 import { isSafeInternalPath } from "@/lib/navigation";
 
+test("workspace selection is captured before auth and retained across retry", async () => {
+  let selected = "original";
+  const seen: (string | null)[] = [];
+  configureApiAuthAdapter({
+    getBusinessId: () => selected,
+    getAccessToken: async () => { selected = "second"; return "old"; },
+    refreshAccessToken: async () => { selected = "third"; return "renewed"; },
+  });
+  try {
+    await apiFetch("/clients", { method: "POST", body: "{}" }, async (_, init) => {
+      seen.push(new Headers(init?.headers).get("X-Business-Id"));
+      return new Response("{}", { status: seen.length === 1 ? 401 : 200,
+        headers: { "Content-Type": "application/json" } });
+    });
+    assert.deepEqual(seen, ["original", "original"]);
+  } finally {
+    resetApiAuthAdapterForTests();
+  }
+});
+
 test("apiFetch forwards Bearer token and X-Business-Id and parses ApiError cleanly", async () => {
   resetApiAuthAdapterForTests();
   configureApiAuthAdapter({

@@ -114,6 +114,8 @@ async function executeWithRefresh(
   const baseUrl = publicEnv.apiBaseUrl.replace(/\/+$/, "");
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
   const url = `${baseUrl}${normalizedPath}`;
+  // Keep the initiating workspace even if the user switches during token refresh.
+  const businessId = activeAdapter.getBusinessId();
 
   async function runAttempt(tokenOverride?: string | null): Promise<Response> {
     const headers = new Headers(options.headers);
@@ -134,7 +136,6 @@ async function executeWithRefresh(
       headers.set("Authorization", `Bearer ${token}`);
     }
 
-    const businessId = activeAdapter.getBusinessId();
     if (businessId && !headers.has("X-Business-Id")) {
       headers.set("X-Business-Id", businessId);
     }
@@ -176,7 +177,6 @@ async function executeWithRefresh(
               retryHeaders.set("Content-Type", "application/json");
             }
             retryHeaders.set("Authorization", `Bearer ${refreshedToken}`);
-            const businessId = activeAdapter.getBusinessId();
             if (businessId && !retryHeaders.has("X-Business-Id")) {
               retryHeaders.set("X-Business-Id", businessId);
             }

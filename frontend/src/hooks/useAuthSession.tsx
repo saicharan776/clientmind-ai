@@ -395,6 +395,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const selectWorkspace = useCallback(
     async (businessId: string): Promise<void> => {
+      if (businessId === selectedBusinessIdRef.current) return;
+      // Unmount the previous workspace's forms while resolving the new membership.
+      setStatus("loading");
       persistBusinessPreference(businessId);
       await refreshAuthSession();
     },
