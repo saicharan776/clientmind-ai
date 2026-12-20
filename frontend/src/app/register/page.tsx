@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { FormEvent, useState } from "react";
 import { ArrowRight, Building2, CheckCircle2 } from "lucide-react";
 import { useAuthSession } from "@/hooks/useAuthSession";
+import { submitCompanyApplication } from "@/lib/api/applications";
+import { ApiError } from "@/lib/api/client";
 import { useClientMind } from "@/hooks/useClientMindStore";
 
 export default function RegisterPage() {
@@ -25,6 +27,17 @@ export default function RegisterPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [confirmEmailNote, setConfirmEmailNote] = useState("");
+  const [returning, setReturning] = useState(false);
+  const signedIn = !auth.isDemoMode && auth.status === "authenticated" && !!auth.user;
+  const existing = returning || signedIn;
+
+  function changeMode(value: boolean) {
+    setReturning(value);
+    setPassword("");
+    setConfirmPassword("");
+    setShow(false);
+    setError("");
+  }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -45,13 +58,31 @@ export default function RegisterPage() {
       return;
     }
 
-    if (password !== confirmPassword) {
+    if (businessName.trim().length < 2 || (!existing && fullName.trim().length < 2)) {
+      setError("Use at least two characters for each name.");
+      return;
+    }
+    if (!existing && password !== confirmPassword) {
       setError("Password and confirm password do not match.");
       return;
     }
 
     setBusy(true);
     try {
+      if (existing) {
+        const applicant = signedIn ? auth.user! : (await auth.login(email, password)).user;
+        setPassword("");
+        await submitCompanyApplication({
+          company_name: businessName.trim(),
+          industry: industry.trim() || null,
+          contact_email: contactEmail.trim() || applicant.email,
+          contact_phone: contactPhone.trim() || null,
+          description: description.trim() || null,
+        });
+        pushToast("Application submitted for review", "emerald");
+        router.push("/applications");
+        return;
+      }
       const res = await auth.register({
         full_name: fullName.trim(),
         business_name: businessName.trim(),
@@ -71,6 +102,13 @@ export default function RegisterPage() {
       pushToast(`Application submitted for "${businessName.trim()}"`, "emerald");
       router.push("/applications");
     } catch (err) {
+      if (err instanceof ApiError && err.status === 0) {
+        setError("We couldn’t confirm submission. Check your connection and your email or application history before trying again.");
+        return;
+      }
+      if (!existing && err instanceof ApiError && err.status === 409) {
+        changeMode(true);
+      }
       setError(
         err instanceof Error
           ? err.message
@@ -95,6 +133,17 @@ export default function RegisterPage() {
         before provisioning an isolated workspace.
       </p>
 
+      {!auth.isDemoMode && !confirmEmailNote && (signedIn ? (
+        <p className="mt-4 text-sm">Applying as <strong>{auth.user?.email}</strong>. <Link className="text-indigo-700 underline" href="/applications">View applications</Link></p>
+      ) : (
+        <div className="mt-4 flex gap-2 rounded-xl bg-slate-100 p-1 text-sm">
+          {["New account", "Existing account"].map((label, i) => (
+            <button type="button" key={label} disabled={busy} aria-pressed={returning === Boolean(i)}
+              className="flex-1 rounded-lg px-2 py-2 font-semibold aria-pressed:bg-white aria-pressed:text-indigo-700 aria-pressed:shadow-sm"
+              onClick={() => changeMode(Boolean(i))}>{label}</button>
+          ))}
+        </div>
+      ))}
       {error ? (
         <p
           role="alert"
@@ -122,9 +171,9 @@ export default function RegisterPage() {
         </div>
       ) : null}
 
-      <form onSubmit={(e) => void handleSubmit(e)} className="mt-6 space-y-4">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <label className="block text-xs font-semibold text-slate-700">
+      {!confirmEmailNote && <form onSubmit={(e) => void handleSubmit(e)} className="mt-6 space-y-4">
+        {!signedIn && <div className={returning ? "" : "grid gap-4 sm:grid-cols-2"}>
+          {!returning && <label className="block text-xs font-semibold text-slate-700">
             Applicant Full Name
             <input
               required
@@ -136,7 +185,7 @@ export default function RegisterPage() {
               placeholder="Alex Rivera"
               className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
             />
-          </label>
+          </label>}
           <label className="block text-xs font-semibold text-slate-700">
             Work Email
             <input
@@ -149,7 +198,7 @@ export default function RegisterPage() {
               className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
             />
           </label>
-        </div>
+        </div>}
 
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="block text-xs font-semibold text-slate-700">
@@ -211,11 +260,11 @@ export default function RegisterPage() {
           />
         </label>
 
-        <div className="grid gap-4 sm:grid-cols-2">
+        {!signedIn && <div className={returning ? "" : "grid gap-4 sm:grid-cols-2"}>
           <div>
             <div className="flex items-center justify-between">
               <label htmlFor="register-password" className="block text-xs font-semibold text-slate-700">
-                Password (8+ chars)
+                {returning ? "Existing password" : "Password (8+ chars)"}
               </label>
               <button
                 type="button"
@@ -228,16 +277,16 @@ export default function RegisterPage() {
             <input
               id="register-password"
               type={show ? "text" : "password"}
-              minLength={8}
+              minLength={returning ? 1 : 8}
               maxLength={128}
               required
-              autoComplete="new-password"
+              autoComplete={returning ? "current-password" : "new-password"}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
             />
           </div>
-          <label className="block text-xs font-semibold text-slate-700">
+          {!returning && <label className="block text-xs font-semibold text-slate-700">
             Confirm Password
             <input
               type={show ? "text" : "password"}
@@ -249,25 +298,26 @@ export default function RegisterPage() {
               onChange={(e) => setConfirmPassword(e.target.value)}
               className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
             />
-          </label>
-        </div>
+          </label>}
+          {returning && <Link href="/forgot-password" className="text-sm text-indigo-700 underline">Forgot password?</Link>}
+        </div>}
 
         <button
           type="submit"
-          disabled={busy}
+          disabled={busy || auth.status === "loading"}
           className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 py-2.5 text-sm font-semibold text-white shadow-sm disabled:opacity-50"
         >
-          {busy ? "Submitting application..." : "Submit Company Application"}
+          {busy ? "Submitting application..." : returning && !signedIn ? "Sign in and submit application" : "Submit Company Application"}
           <ArrowRight className="h-4 w-4" />
         </button>
-      </form>
+      </form>}
 
-      <p className="mt-5 text-center text-xs text-slate-500">
+      {!signedIn && !confirmEmailNote && <p className="mt-5 text-center text-xs text-slate-500">
         Already have a workspace or pending application?{" "}
         <Link href="/login" className="font-semibold text-indigo-600 hover:underline">
           Sign in
         </Link>
-      </p>
+      </p>}
     </div>
   );
 }

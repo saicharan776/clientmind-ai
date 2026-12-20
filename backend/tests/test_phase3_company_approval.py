@@ -38,6 +38,69 @@ def approval_env():
     app.dependency_overrides.clear()
 
 
+@pytest.mark.parametrize("code", ["23503", "23505"])
+def test_registration_profile_conflict_does_not_create_request(approval_env, monkeypatch, code):
+    from postgrest.exceptions import APIError
+    from unittest.mock import Mock
+
+    client, _, repo = approval_env
+    monkeypatch.setattr(repo, "upsert_user", Mock(side_effect=APIError({"code": code, "message": "internal"})))
+    result = client.post("/api/v1/auth/register", json={
+        "email": "duplicate@example.com", "password": "Fixture-only-123!",
+        "full_name": "QA Owner", "business_name": "Second company",
+    })
+    assert result.status_code == 409
+    assert "Sign in" in result.json()["detail"]
+    assert not repo.company_requests
+
+
+def test_existing_owner_applies_without_reregistering(approval_env):
+    client, auth, repo = approval_env
+    email = "owner@example.com"
+    password = "Local-test-only-123!"
+    uid = auth.seed_user(email, password, "Test Owner")
+    first, _ = repo.create_business_with_owner(uid, email, "Test Owner", "Original", "QA")
+    path = "/api/v1/applications/companies"
+    data = {"company_name": "Second company", "industry": "Testing"}
+    assert client.post(path, json=data).status_code == 401
+    login = client.post("/api/v1/auth/login", json={"email": email, "password": password})
+    assert login.status_code == 200
+    headers = {"Authorization": "Bearer " + login.json()["access_token"], "X-Business-Id": str(first.id)}
+    result = client.post(path, headers=headers, json=data)
+    assert result.status_code == 201
+    assert result.json()["state"] == "pending"
+    assert result.json()["applicant"] == str(uid)
+    assert client.post(path, headers=headers, json=data).status_code == 409
+    assert len(repo.businesses) == len(auth.users_by_email) == 1
+    assert client.get("/api/v1/clients", headers=headers).status_code == 200
+
+
+def test_supabase_signup_identity_guard():
+    from unittest.mock import MagicMock
+    from fastapi import HTTPException
+    from app.database.supabase_client import SupabaseAuthGateway
+    from supabase_auth.errors import AuthApiError
+
+    gateway = object.__new__(SupabaseAuthGateway)
+    gateway._anon = MagicMock()
+    signup = gateway._anon.auth.sign_up
+    signup.return_value.session = None
+    user = signup.return_value.user
+    user.id, user.email = str(uuid4()), "founder@example.com"
+    args = (user.email, "Fixture-only-123!", "New Founder")
+    user.identities = [{"provider": "email"}]
+    assert gateway.sign_up(*args).requires_email_confirmation
+    user.identities = []
+    with pytest.raises(HTTPException) as err:
+        gateway.sign_up(*args)
+    assert err.value.status_code == 409
+    for code, expected in [("user_already_exists", 409), ("over_email_send_rate_limit", 429)]:
+        signup.side_effect = AuthApiError("provider detail", expected, code)
+        with pytest.raises(HTTPException) as err:
+            gateway.sign_up(*args)
+        assert err.value.status_code == expected
+
+
 def test_registration_and_create_business_bypasses_blocked_until_approved(approval_env) -> None:
     client, auth, repo = approval_env
 

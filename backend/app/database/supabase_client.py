@@ -160,6 +160,7 @@ class SupabaseAuthGateway(AuthGateway):
         )
 
     def sign_up(self, email: str, password: str, full_name: str) -> AuthSignUpResult:
+        conflict = "Could not create a new account. If you already registered, sign in with your existing password."
         try:
             response = self._anon.auth.sign_up(
                 {
@@ -168,10 +169,16 @@ class SupabaseAuthGateway(AuthGateway):
                     "options": {"data": {"full_name": full_name}},
                 }
             )
+        except AuthApiError as exc:
+            if exc.code in {"user_already_exists", "email_exists"}:
+                raise HTTPException(409, conflict) from exc
+            if exc.status == 429:
+                raise HTTPException(429, "Registration is temporarily rate limited. Please try again later.") from exc
+            raise HTTPException(400, "Unable to register. Check your email and password.") from exc
         except Exception as exc:
             raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Unable to register user with provided credentials",
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Registration service unavailable. Please try again later.",
             ) from exc
 
         if not response.user:
@@ -180,6 +187,10 @@ class SupabaseAuthGateway(AuthGateway):
                 detail="Registration did not return a valid user",
             )
 
+        # Supabase may mask repeat signups with a synthetic user and no identities.
+        # That ID cannot be used as an auth.users foreign key.
+        if not response.session and not response.user.identities:
+            raise HTTPException(409, conflict)
         session = response.session
         return AuthSignUpResult(
             user_id=UUID(str(response.user.id)),

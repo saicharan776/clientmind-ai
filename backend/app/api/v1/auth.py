@@ -3,6 +3,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, Header, HTTPException, status
 
 from fastapi.security import HTTPAuthorizationCredentials
+from postgrest.exceptions import APIError
 
 from app.api.deps import (
     bearer_scheme,
@@ -48,17 +49,25 @@ async def register_business(
         password=payload.password,
         full_name=payload.full_name.strip(),
     )
-    repo.upsert_user(signup.user_id, signup.email, signup.full_name)
-    application = repo.submit_company_application(
-        signup.user_id,
-        CompanyApplicationCreateRequest(
-            company_name=payload.business_name,
-            industry=payload.industry,
-            contact_email=payload.contact_email or payload.email,
-            contact_phone=payload.contact_phone,
-            description=payload.description,
-        ),
-    )
+    try:
+        repo.upsert_user(signup.user_id, signup.email, signup.full_name)
+    except APIError as exc:
+        if exc.code in {"23503", "23505"}:
+            raise HTTPException(409, "Sign in with your existing account to apply for another company.") from exc
+        raise HTTPException(503, "Check your email and sign in before retrying your application.") from exc
+    try:
+        application = repo.submit_company_application(
+            signup.user_id,
+            CompanyApplicationCreateRequest(
+                company_name=payload.business_name,
+                industry=payload.industry,
+                contact_email=payload.contact_email or payload.email,
+                contact_phone=payload.contact_phone,
+                description=payload.description,
+            ),
+        )
+    except APIError as exc:
+        raise HTTPException(503, "Sign in and check your applications before resubmitting.") from exc
     repo.record_audit_event(
         business_id=None,
         actor=signup.user_id,

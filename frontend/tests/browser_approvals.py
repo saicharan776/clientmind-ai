@@ -53,6 +53,48 @@ def run():
         assert not calls
         p.close()
         print("PASS non-admin denied",flush=True)
+        for mode in ("new", "returning", "duplicate"):
+            page=browser.new_page(service_workers="block")
+            page.set_default_timeout(20000)
+            submissions=[]
+            def registration(r):
+                path=urlsplit(r.request.url).path
+                if r.request.method!="POST" or not path.endswith(("/auth/register","/applications/companies")):
+                    return respond(r)
+                headers={"Access-Control-Allow-Origin":BASE,"Access-Control-Allow-Credentials":"true"}
+                if path.endswith("/auth/register"):
+                    if mode=="duplicate":
+                        return r.fulfill(status=409,json={"detail":"Sign in with your existing password."},headers=headers)
+                    return r.fulfill(status=201,json={"requires_email_confirmation":True,"user":USER},headers=headers)
+                submissions.append((r.request.post_data_json, bool(r.request.headers.get("authorization"))))
+                return r.fulfill(status=201,json={"state":"pending"},headers=headers)
+            page.route("**/*",registration)
+            page.goto(BASE+"/register")
+            page.get_by_label("Work Email").fill(USER["email"])
+            page.get_by_label("Company Name",exact=True).fill("Additional QA")
+            if mode=="returning":
+                page.get_by_role("button",name="Existing account").click()
+            else:
+                page.get_by_label("Applicant Full Name").fill("Test Founder")
+                page.locator("#register-password").fill("Fixture-only-123!")
+                page.get_by_label("Confirm Password").fill("Fixture-only-123!")
+                page.get_by_role("button",name="Submit Company Application").click()
+                if mode=="duplicate":
+                    page.get_by_text("Sign in with your existing password.",exact=True).wait_for()
+                    assert page.locator("#register-password").input_value()==""
+            if mode=="new":
+                page.get_by_text("Company application submitted",exact=False).wait_for()
+                assert not submissions
+            else:
+                assert page.get_by_label("Company Name",exact=True).input_value()=="Additional QA"
+                page.get_by_label("Existing password").fill("Fixture-only-123!")
+                page.get_by_role("button",name="Sign in and submit application").click()
+                page.wait_for_url(BASE+"/applications")
+                assert len(submissions)==1 and submissions[0][1]
+                payload=submissions[0][0]
+                assert payload["company_name"]=="Additional QA" and "password" not in payload
+            page.close()
+            print("PASS registration",mode,flush=True)
         p=browser.new_page(service_workers="block")
         p.set_default_timeout(15000)
         p.route("**/*",route)
