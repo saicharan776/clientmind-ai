@@ -1,3 +1,4 @@
+from app.database.read_pool import reads
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, Header, HTTPException, status
@@ -148,7 +149,7 @@ async def register_member(
 
 
 @router.post("/login", response_model=AuthSessionResponse, summary="Login with email and password")
-async def login(
+def login(
     payload: LoginRequest,
     auth_gateway: AuthGateway = Depends(get_auth_gateway),
     repo: WorkspaceRepository = Depends(get_workspace_repo),
@@ -199,17 +200,19 @@ async def logout(
 
 
 @router.get("/me", response_model=MeResponse, summary="Get authenticated user and memberships")
-async def get_me(
+def get_me(
     current_user: TokenUser = Depends(get_current_user),
     repo: WorkspaceRepository = Depends(get_workspace_repo),
     x_business_id: UUID | None = Header(default=None, alias="X-Business-Id"),
 ) -> MeResponse:
     """Return the authenticated user's profile, platform binding, and active business memberships."""
+    state_read = reads.submit(repo.get_account_state, current_user.user_id)
+    ceo_read = reads.submit(repo.is_platform_ceo, current_user.user_id)
     profile = repo.get_user(current_user.user_id) or repo.upsert_user(
         current_user.user_id, current_user.email, current_user.full_name
     )
-    account_state, valid_after = repo.get_account_state(current_user.user_id)
-    is_ceo, _ = repo.is_platform_ceo(current_user.user_id)
+    account_state, valid_after = state_read.result()
+    is_ceo, _ = ceo_read.result()
     mfa_verified = recent_mfa(current_user, 28800 if is_ceo else 900)
     if account_state != "active":
         return MeResponse(
@@ -231,13 +234,9 @@ async def get_me(
                 headers={"WWW-Authenticate": "Bearer"},
             )
 
+    flags = reads.submit(repo.application_flags, current_user.user_id)
     memberships = repo.list_user_memberships(current_user.user_id)
-    apps = repo.list_my_company_applications(current_user.user_id)
-    has_pending = any(a.state == "pending" for a in apps)
-    has_activation_pending = any(
-        a.state == "approved" and a.company_lifecycle_state == "activation_pending"
-        for a in apps
-    )
+    has_pending, has_activation_pending = flags.result()
 
     active = None
     if x_business_id is not None:

@@ -18,7 +18,7 @@ router = APIRouter(prefix="/clients", tags=["Clients"])
 
 
 @router.get("", response_model=list[ClientResponse], summary="List role-scoped clients")
-async def list_clients(
+def list_clients(
     ctx: WorkspaceContext = Depends(require_capability("clients", allow_employee=True, allow_client=True)),
     repo: WorkspaceRepository = Depends(get_workspace_repo),
 ) -> list[ClientResponse]:

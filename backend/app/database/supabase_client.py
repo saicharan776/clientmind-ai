@@ -1,3 +1,4 @@
+from app.database.read_pool import reads
 from hashlib import sha256
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
@@ -139,7 +140,12 @@ def _require_supabase_configured(settings: Settings) -> None:
 
 @lru_cache
 def _cached_admin_client(url: str, service_role_key: str) -> Client:
-    return create_client(url, service_role_key)
+    # Concurrent PostgREST reads use separate pooled connections. Avoid sharing
+    # HTTP/2 stream state between worker threads.
+    import httpx
+    transport = httpx.Client(http2=False, timeout=30, limits=httpx.Limits(
+        max_connections=60, max_keepalive_connections=16, keepalive_expiry=30))
+    return create_client(url, service_role_key, options=ClientOptions(httpx_client=transport))
 
 
 def _new_anon_client(url: str, anon_key: str) -> Client:
@@ -406,31 +412,29 @@ class SupabaseWorkspaceRepository(WorkspaceRepository):
     def list_user_memberships(self, user_id: UUID) -> list[WorkspaceMembership]:
         res = (
             self._db.table("business_members")
-            .select("role,status,businesses!business_members_business_id_fkey(id,name,slug,hindsight_bank_id,bank_status,created_by)")
+            .select("role,status,businesses!business_members_business_id_fkey(id,name,slug,hindsight_bank_id,bank_status,created_by),"
+                    "member_access(business_id,user_id,base_role,access_kind,job,held,"
+                    "company_state!member_access_business_id_fkey(state),admin_grants(capability))")
             .eq("user_id", str(user_id))
             .eq("status", "active")
             .execute()
         )
-        ids = [str(r["businesses"]["id"]) for r in res.data or [] if r.get("businesses")]
-        if not ids:
-            return []
-        state_map = {
-            str(r["business_id"]): r["state"]
-            for r in self._db.table("company_state").select("business_id,state").in_("business_id", ids).execute().data or []
-        }
-        ma_map, grant_map = self._resolve_business_access_maps(user_id=user_id)
         memberships: list[WorkspaceMembership] = []
         for row in res.data or []:
             biz = row.get("businesses")
             if not biz:
                 continue
             bid = str(biz["id"])
-            if state_map.get(bid) != "active":
-                continue
             base_role = row["role"]
             is_founder = base_role == "owner" and str(biz.get("created_by") or "") == str(user_id)
-            ma = ma_map.get((bid, str(user_id)))
-            if ma is None or ma["base_role"] != base_role or ma["held"]:
+            # Composite FKs scope both nested access and grants to this membership.
+            access_rows = row.get("member_access") or []
+            if len(access_rows) != 1:
+                continue
+            ma = access_rows[0]
+            if (not ma or str(ma["business_id"]) != bid or str(ma["user_id"]) != str(user_id)
+                    or ma["base_role"] != base_role or ma["held"] is not False
+                    or (ma.get("company_state") or {}).get("state") != "active"):
                 continue
             access_kind = ma["access_kind"]
             job = ma.get("job")
@@ -438,7 +442,7 @@ class SupabaseWorkspaceRepository(WorkspaceRepository):
             if is_founder or base_role == "owner":
                 caps = list(ALL_ADMIN_CAPABILITIES)
             elif access_kind == "admin":
-                caps = sorted(grant_map.get((bid, str(user_id)), set()))  # type: ignore[assignment]
+                caps = sorted({g["capability"] for g in ma["admin_grants"]})  # type: ignore[assignment]
             else:
                 caps = []
             memberships.append(
@@ -1384,23 +1388,12 @@ class SupabaseWorkspaceRepository(WorkspaceRepository):
                 for chunk in client_chunks:
                     int_q = (
                         self._db.table("interactions")
-                        .select("id,client_id,source_type,channel,title,occurred_at")
-                        .eq("business_id", str(ctx.business_id))
-                    )
-                    int_cnt_q = (
-                        self._db.table("interactions")
-                        .select("id", count="exact", head=True)
+                        .select("id,client_id,source_type,channel,title,occurred_at", count="exact")
                         .eq("business_id", str(ctx.business_id))
                     )
                     com_q = (
                         self._db.table("commitments")
-                        .select("id,client_id,title,commitment_type,status,requires_approval,due_date")
-                        .eq("business_id", str(ctx.business_id))
-                        .in_("status", ["pending", "in_progress", "awaiting_approval", "approved"])
-                    )
-                    com_cnt_q = (
-                        self._db.table("commitments")
-                        .select("id", count="exact", head=True)
+                        .select("id,client_id,title,commitment_type,status,requires_approval,due_date", count="exact")
                         .eq("business_id", str(ctx.business_id))
                         .in_("status", ["pending", "in_progress", "awaiting_approval", "approved"])
                     )
@@ -1412,20 +1405,17 @@ class SupabaseWorkspaceRepository(WorkspaceRepository):
                     )
                     if chunk is not None:
                         int_q = int_q.in_("client_id", chunk)
-                        int_cnt_q = int_cnt_q.in_("client_id", chunk)
                         com_q = com_q.in_("client_id", chunk)
-                        com_cnt_q = com_cnt_q.in_("client_id", chunk)
                         await_cnt_q = await_cnt_q.in_("client_id", chunk)
 
-                    int_rows.extend(
-                        int_q.order("occurred_at", desc=True).limit(10).execute().data or []
-                    )
-                    interaction_total += self._exact_count(int_cnt_q)
-                    com_rows.extend(
-                        com_q.order("due_date", nullsfirst=False).limit(10).execute().data or []
-                    )
-                    pending_commitments_total += self._exact_count(com_cnt_q)
+                    interactions = reads.submit(int_q.order("occurred_at", desc=True).limit(10).execute)
+                    commitments = reads.submit(com_q.order("due_date", nullsfirst=False).limit(10).execute)
                     awaiting_count += self._exact_count(await_cnt_q)
+                    ints, coms = interactions.result(), commitments.result()
+                    int_rows.extend(ints.data or [])
+                    interaction_total += int(ints.count)
+                    com_rows.extend(coms.data or [])
+                    pending_commitments_total += int(coms.count)
 
                 int_rows.sort(key=lambda r: _parse_iso_dt(r.get("occurred_at")), reverse=True)
                 com_rows.sort(
@@ -1450,28 +1440,33 @@ class SupabaseWorkspaceRepository(WorkspaceRepository):
                 def _audit_base(head: bool = False, cid_chunk: list[str] | None = chunk):
                     q = (
                         self._db.table("memory_audit")
-                        .select("id" if head else "*", count="exact" if head else None, head=head)
+                        .select("id" if head else "*", count="exact", head=head)
                         .eq("business_id", str(ctx.business_id))
                     )
                     if cid_chunk is not None:
                         q = q.in_("client_id", cid_chunk)
                     return q
 
-                audit_rows.extend(
-                    _audit_base(head=False).order("created_at", desc=True).limit(10).execute().data
-                    or []
-                )
-                total_events += self._exact_count(_audit_base(head=True))
-                retained += self._exact_count(
-                    _audit_base(head=True).eq("operation", "retain").eq("status", "success")
-                )
-                recalled += self._exact_count(
-                    _audit_base(head=True).eq("operation", "recall").eq("status", "success")
-                )
-                reflected += self._exact_count(
-                    _audit_base(head=True).eq("operation", "reflect").eq("status", "success")
-                )
-                failed += self._exact_count(_audit_base(head=True).eq("status", "failed"))
+                events = _audit_base().order("created_at", desc=True).limit(10).execute()
+                recent = events.data or []
+                audit_rows.extend(recent)
+                total_events += int(events.count)
+                if len(recent) == events.count:
+                    successful = [row["operation"] for row in recent if row["status"] == "success"]
+                    retained += successful.count("retain")
+                    recalled += successful.count("recall")
+                    reflected += successful.count("reflect")
+                    failed += sum(row["status"] == "failed" for row in recent)
+                    continue
+                successes = [
+                    reads.submit(self._exact_count, _audit_base(True).eq("operation", op).eq("status", "success"))
+                    for op in ("retain", "recall", "reflect")
+                ]
+                failed += self._exact_count(_audit_base(True).eq("status", "failed"))
+                retained += successes[0].result()
+                recalled += successes[1].result()
+                reflected += successes[2].result()
+
 
             audit_rows.sort(key=lambda r: _parse_iso_dt(r.get("created_at")), reverse=True)
         except APIError as exc:
@@ -2191,6 +2186,18 @@ class SupabaseWorkspaceRepository(WorkspaceRepository):
         if not res:
             raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Failed to submit application")
         return self._hydrate_application(res[0])
+
+    def application_flags(self, applicant_id: UUID) -> tuple[bool, bool]:
+        rows = (self._db.table("company_requests")
+                .select("state,company_state(state)")
+                .eq("applicant", str(applicant_id))
+                .in_("state", ["pending", "approved"])
+                .execute().data or [])
+        return (
+            any(r["state"] == "pending" for r in rows),
+            any(r["state"] == "approved" and cs["state"] == "activation_pending"
+                for r in rows for cs in r.get("company_state") or []),
+        )
 
     def list_my_company_applications(self, applicant_id: UUID) -> list[CompanyApplicationResponse]:
         rows = (

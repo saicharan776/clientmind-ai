@@ -40,7 +40,9 @@ export async function middleware(request: NextRequest) {
       }
     );
 
-    await supabase.auth.getUser();
+    // Refresh expiring cookies only. Never authorize from cookie contents.
+    // FastAPI verifies the JWT and current permissions on protected requests.
+    await supabase.auth.getSession();
   } catch {
     // Allow page load to proceed; FastAPI + client AuthProvider enforce final session checks.
   }

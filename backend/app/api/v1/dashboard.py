@@ -13,7 +13,7 @@ router = APIRouter(prefix="/dashboard", tags=["Dashboard"])
     response_model=DashboardOverviewResponse,
     summary="Get business- and role-scoped dashboard overview",
 )
-async def get_dashboard_overview(
+def get_dashboard_overview(
     ctx: WorkspaceContext = Depends(require_roles("owner", "employee")),
     repo: WorkspaceRepository = Depends(get_workspace_repo),
 ) -> DashboardOverviewResponse:

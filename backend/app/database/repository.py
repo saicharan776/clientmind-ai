@@ -422,6 +422,12 @@ class WorkspaceRepository(ABC):
     def list_my_company_applications(self, applicant_id: UUID) -> list[CompanyApplicationResponse]:
         """List applications submitted by the authenticated user."""
 
+    def application_flags(self, applicant_id: UUID) -> tuple[bool, bool]:
+        apps = self.list_my_company_applications(applicant_id)
+        return (any(a.state == "pending" for a in apps),
+                any(a.state == "approved" and a.company_lifecycle_state == "activation_pending"
+                    for a in apps))
+
     @abstractmethod
     def withdraw_company_application(
         self,

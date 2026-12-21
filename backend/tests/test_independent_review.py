@@ -50,15 +50,29 @@ def test_access_rows_required_and_scoped(held):
         "company_state": [dict(business_id=bid,state="active")],
         "admin_grants": [],
     }
-    tables = {}
-    for name, rows in data.items():
-        q = tables[name] = Mock()
-        q.select.return_value = q.eq.return_value = q.in_.return_value = q
-        q.execute.return_value.data = rows
-    repo._db.table.side_effect = tables.get
+    if data["member_access"]:
+        access = data["member_access"][0]
+        access.update(company_state=data["company_state"][0], admin_grants=[])
+        data["business_members"][0]["member_access"] = [access]
+    q = repo._db.table.return_value
+    q.select.return_value = q.eq.return_value = q
+    q.execute.return_value.data = data["business_members"]
     assert bool(repo.list_user_memberships(uid)) == (held is False)
-    tables["member_access"].eq.assert_called_once_with("user_id", uid)
-    tables["admin_grants"].eq.assert_called_once_with("user_id", uid)
+    repo._db.table.assert_called_once_with("business_members")
+    q.eq.assert_any_call("user_id", uid)
+    assert "admin_grants(capability)" in q.select.call_args.args[0]
+
+
+def test_application_flags_scoped():
+    repo = repository()
+    uid = uuid4()
+    q = repo._db.table.return_value
+    q.select.return_value = q.eq.return_value = q.in_.return_value = q
+    q.execute.return_value.data = [{"state":"pending"}, {"state":"approved", "company_state":[{"state":"active"}]}]
+    assert repo.application_flags(uid) == (True, False)
+    q.eq.assert_called_once_with("applicant", str(uid))
+    q.execute.return_value.data = [{"state":"approved", "company_state":[{"state":"activation_pending"}]}]
+    assert repo.application_flags(uid) == (False, True)
 
 
 def test_project_redaction_and_publish_gate():
