@@ -57,7 +57,11 @@ function LoginFormContent() {
         return;
       }
       pushToast(`Signed in as ${session.user.full_name}`, "emerald");
-      if (nextPath !== "/") {
+      const returningToActivation = /^\/(activate|applications)\/?(?:[?#]|$)/.test(nextPath);
+      if (returningToActivation && session.me?.active_workspace &&
+          !session.me.has_activation_pending && !session.me.has_pending_application) {
+        router.replace(session.me.active_workspace.role === "client" ? "/portal" : "/");
+      } else if (nextPath !== "/") {
         router.push(nextPath);
       } else if (session.me?.recommended_destination) {
         router.push(session.me.recommended_destination);

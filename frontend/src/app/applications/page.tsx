@@ -28,7 +28,7 @@ export default function ApplicationsStatusPage() {
   const [companyName, setCompanyName] = useState("");
   const [industry, setIndustry] = useState("");
   const [description, setDescription] = useState("");
-  const [activationTokenInput, setActivationTokenInput] = useState("");
+
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -90,12 +90,15 @@ export default function ApplicationsStatusPage() {
 
   async function handleActivate(e: FormEvent) {
     e.preventDefault();
-    if (!activationTokenInput.trim()) return;
+    const token = String(new FormData(e.currentTarget as HTMLFormElement).get("activation") ?? "").trim();
+    if (!token || busy) return;
     setBusy(true);
     try {
-      await auth.acceptActivation(activationTokenInput.trim());
+      const membership = await auth.acceptActivation(token);
+      setApps((rows) => rows.map((row) => row.business_id === membership.business_id
+        ? { ...row, company_lifecycle_state: "active" } : row));
       pushToast("Workspace activated!", "emerald");
-      router.push("/");
+      router.replace("/");
     } catch (err) {
       pushToast(err instanceof Error ? err.message : "Activation failed", "rose");
     } finally {
@@ -196,7 +199,8 @@ export default function ApplicationsStatusPage() {
                 </div>
               ) : null}
 
-              {app.state === "approved" && app.company_lifecycle_state === "activation_pending" ? (
+              {app.state === "approved" && app.company_lifecycle_state === "activation_pending" &&
+                !auth.memberships.some((m) => m.business_id === app.business_id) ? (
                 <form
                   onSubmit={(e) => void handleActivate(e)}
                   className="mt-4 rounded-xl border border-indigo-200 bg-indigo-50/70 p-4 space-y-3"
@@ -212,8 +216,8 @@ export default function ApplicationsStatusPage() {
                   <div className="flex flex-wrap gap-2">
                     <input
                       required
-                      value={activationTokenInput}
-                      onChange={(e) => setActivationTokenInput(e.target.value)}
+                      name="activation"
+                      autoComplete="off"
                       placeholder="act...."
                       className="min-w-[240px] flex-1 rounded-xl border border-indigo-200 bg-white px-3 py-2 text-xs font-mono"
                     />

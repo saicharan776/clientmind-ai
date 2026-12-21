@@ -44,12 +44,22 @@ export default function ActivateCompanyPage() {
     }
   }, []);
 
+  // Old bookmarks and consumed email links can be reopened after logout.
+  // Wait for /auth/me before deciding, including for multi-company founders.
+  const alreadyActive = auth.status === "authenticated" && !signingIn &&
+    auth.activeWorkspace && !auth.hasActivationPending &&
+    (phase === "idle" || phase === "error");
+  useEffect(() => {
+    if (alreadyActive) router.replace(auth.activeWorkspace?.role === "client" ? "/portal" : "/");
+  }, [alreadyActive, auth.activeWorkspace?.role, router]);
+
   async function handleActivate() {
     if (!tokenRef.current || phase === "submitting") return;
     setPhase("submitting");
     setMessage("");
     try {
       await auth.acceptActivation(tokenRef.current);
+      tokenRef.current = "";
       setPhase("done");
       setTimeout(() => router.replace("/"), 600);
     } catch (err) {
@@ -67,7 +77,7 @@ export default function ActivateCompanyPage() {
       </div>
       <h1 className="mt-4 text-xl font-bold text-slate-900">Company Workspace Activation</h1>
 
-      {auth.status === "loading" ? (
+      {auth.status === "loading" || signingIn || alreadyActive ? (
         <p role="status" className="mt-4 text-xs text-slate-500">Checking session...</p>
       ) : auth.status !== "authenticated" ? (
         <div className="mt-4 space-y-4">

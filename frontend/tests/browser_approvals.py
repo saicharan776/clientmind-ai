@@ -11,8 +11,17 @@ def run():
                  submitted_at="2026-12-01T00:00:00Z", state="pending")
             for i,name in enumerate(["North QA","South QA"])]
     calls=[]
+    activations=[]
     def route(r):
         path=urlsplit(r.request.url).path
+        if path.endswith("/activations/accept") and r.request.method=="POST":
+            activations.append(r.request.post_data_json)
+            owner=dict(business_id=USER["id"], business_name="QA Studio",
+                       role="owner", access_kind="admin", is_founder=True, status="active", capabilities=[])
+            session.update(active_workspace=owner, memberships=[owner], has_activation_pending=False,
+                           recommended_destination="/")
+            return r.fulfill(json=owner,headers={"Access-Control-Allow-Origin":BASE,
+                "Access-Control-Allow-Credentials":"true"})
         if "/platform/" not in path or "/api/v1/" not in path or r.request.method=="OPTIONS":
             return respond(r)
         calls.append(path)
@@ -101,6 +110,8 @@ def run():
         p.goto(BASE+"/?code=fixture-code")
         p.wait_for_url(BASE+"/login?confirmed=1")
         p.get_by_text("Sign in with your registration email",exact=False).wait_for()
+        session.update(user=USER, memberships=[], active_workspace=None, is_platform_ceo=False,
+                       has_activation_pending=True, recommended_destination="/applications")
         p.goto(BASE+"/activate#act.synthetic-fixture")
         p.get_by_label("Founder email").fill(USER["email"])
         assert p.url==BASE+"/activate"
@@ -109,7 +120,20 @@ def run():
         with p.expect_request(lambda req: req.url.endswith("/activations/accept") and req.method=="POST") as activation:
             p.get_by_role("button",name="Activate Company Workspace").click()
         assert activation.value.post_data_json=={"token":"act.synthetic-fixture"}
+        p.wait_for_url(BASE+"/")
+        p.locator('[aria-label="Sign out"]').click()
+        p.wait_for_url(BASE+"/login")
+        login_as(p,"owner")
+        p.locator('[aria-label="Sign out"]').click()
+        p.wait_for_url(BASE+"/login")
+        p.goto(BASE+"/activate#act.synthetic-fixture")
+        p.get_by_label("Founder email").fill(USER["email"])
+        p.get_by_label("Password",exact=True).fill("Offline-fixture-12!")
+        p.get_by_role("button",name="Sign in as Founder").click()
+        p.wait_for_url(BASE+"/")
+        assert len(activations)==1
         p.close()
+        print("PASS logout, returning owner sign-in and consumed link without token replay",flush=True)
         print("PASS signup redirect and founder activation across login",flush=True)
         p=open_login(True,False)
         p.get_by_text("Verify platform access").wait_for()
