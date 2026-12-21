@@ -168,11 +168,19 @@ def run():
             return respond(route)
         page = browser.new_page(service_workers="block")
         page.route("**/*", multi)
-        login_as(page, "owner", next_path="/clients")
-        for target in (USER["id"], second, USER["id"]):
-            page.locator("#workspace-switcher").select_option(target)
-            page.get_by_text(names[target], exact=True).first.wait_for(timeout=15000)
-            assert all(page.get_by_text(name, exact=True).count()==0 for k,name in names.items() if k!=target)
+        activation_requests = []
+        page.on("request", lambda req: activation_requests.append(req.url)
+                if urlsplit(req.url).path.endswith("/activations/accept") else None)
+        for _ in range(2):
+            login_as(page, "owner", next_path="/clients")
+            for target in (USER["id"], second, USER["id"]):
+                page.locator("#workspace-switcher").select_option(target)
+                page.get_by_text(names[target], exact=True).first.wait_for(timeout=15000)
+                assert all(page.get_by_text(name, exact=True).count()==0 for k,name in names.items() if k!=target)
+                assert page.locator('input[name="activation"]').count() == 0
+            page.locator('[aria-label="Sign out"]').click()
+            page.wait_for_url(BASE+"/login", timeout=15000)
+        assert not activation_requests
         page.close()
         print("PASS same-owner workspace switching and directory isolation",flush=True)
 
